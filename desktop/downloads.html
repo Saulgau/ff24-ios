@@ -164,7 +164,20 @@ function draw() {
         return card(d, d.title, g.length + ' ' + (g.length === 1 ? 'Folge' : 'Folgen') + ' · ' + size(g.reduce((a, x) => a + (x.bytes || 0), 0)) + (run ? ' · ' + run + ' lädt' : ''), false, true);
       }).join('') + '</div>';
   }
-  $('#m').innerHTML = h;
+  // 2026-12-01 (Ticket Doof): Fortschritt kommt alle 0,5 s. Früher wurde dann die ganze Seite neu gebaut,
+  // die Poster luden neu und links blinkte ein Rahmen. Jetzt bei gleichem Aufbau nur Texte/Balken tauschen.
+  const box = document.createElement('div'); box.innerHTML = h;
+  const sig = el => [...el.querySelectorAll('.card')].map(c => c.dataset.k + '|' + (c.dataset.s || '') + '|' + c.querySelector('.th').outerHTML).join('\n')
+    + '#' + [...el.children].filter(c => !c.classList.contains('grid')).map(c => c.className).join(',');
+  const m = $('#m');
+  if (m.firstChild && sig(m) === sig(box)) {
+    const nc = box.querySelectorAll('.card'), oc = m.querySelectorAll('.card');
+    nc.forEach((c, i) => { const a = oc[i].querySelector('.info'), b = c.querySelector('.info'); if (a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML; });
+    const a = m.querySelector('.sum'), b = box.querySelector('.sum');
+    if (a && b && a.firstChild.nodeValue !== b.firstChild.nodeValue) a.firstChild.nodeValue = b.firstChild.nodeValue;
+    return;
+  }
+  m.innerHTML = h;
   $('#retry') && ($('#retry').onclick = () => ff24desk.home());
   $('#disc') && ($('#disc').onclick = () => ff24desk.home());
   $('#fold') && ($('#fold').onclick = () => ff24desk.folder());

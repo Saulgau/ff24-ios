@@ -9,6 +9,8 @@ const API = 'https://filmfrei24.com/beta/api.php?q=play';
 let dir, metaFile, items = [];
 const live = new Map();          // key -> DownloadItem (läuft gerade)
 const pending = new Map();       // src -> key (wartet auf will-download)
+const starting = new Set();      // key -> start() läuft gerade (Doppelklick-Schutz, 2026-12-01)
+const ours = new Set();          // alle von uns angestoßenen src (fremde Kopien nie mit Speicherdialog)
 
 const safe = k => String(k).replace(/[^A-Za-z0-9._-]/g, '_');
 const file = k => path.join(dir, safe(k) + '.mp4');
@@ -30,6 +32,14 @@ async function start(o) {
   const k = keyOf(o);
   const old = items.find(x => x.key === k);
   if (old && old.state !== 'failed') return { ok: true };
+  // 2026-12-01 (Ticket Doof): Mehrfachklicks starteten denselben Download bis zu 18x. Nur der erste lief
+  // in den App-Ordner, alle weiteren öffneten den Windows-Speicherdialog und ergaben kaputte Dateien.
+  if (starting.has(k)) return { ok: true };
+  starting.add(k);
+  try { return await startNow(o, k); } finally { starting.delete(k); }
+}
+
+async function startNow(o, k) {
   const r = await net.fetch(API + '&type=' + o.type + '&id=' + encodeURIComponent(o.id) + (o.type === 's' ? '&season=' + (o.season || 1) + '&ep=' + (o.ep || 1) : ''),
     { session: session.defaultSession });
   const p = await r.json().catch(() => ({}));
@@ -39,7 +49,7 @@ async function start(o) {
     title: p.title, sub: p.sub || '', poster: p.poster || '', src: p.src, vtt: p.vtt || '', play: p,
     added: Date.now(), bytes: 0, done: 0, state: 'queued' });
   save(); notify();
-  pending.set(p.src, k);
+  pending.set(p.src, k); ours.add(p.src);
   session.defaultSession.downloadURL(p.src);
   if (p.vtt) net.fetch(p.vtt).then(x => x.ok ? x.arrayBuffer() : null).then(b => { if (b) fs.writeFileSync(subFile(k), Buffer.from(b)); }).catch(() => {});
   return { ok: true };
@@ -62,7 +72,11 @@ function init() {
 
   session.defaultSession.on('will-download', (_e, item) => {
     const k = pending.get(item.getURL()) || [...pending.entries()].find(([u]) => item.getURLChain().includes(u))?.[1];
-    if (!k) return;                       // normaler Browser-Download -> Standardverhalten
+    if (!k) {
+      // Film-Datei, die schon über die App läuft/lief -> doppelte Anfrage still verwerfen statt Speicherdialog
+      if ([item.getURL(), ...item.getURLChain()].some(u => ours.has(u))) { item.cancel(); return; }
+      return;                             // normaler Browser-Download -> Standardverhalten
+    }
     pending.delete(item.getURL());
     item.setSavePath(file(k) + '.part');
     live.set(k, item);
@@ -102,7 +116,7 @@ const INJECT = String.raw`(() => {
   if (window.__ff24dl || !window.ff24desk) return; window.__ff24dl = 1;
   const SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11.5M7 10.5l5 5 5-5"/><path d="M4.5 19.5h15"/></svg>';
   const OK = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#1a98ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-  let L = [];
+  let L = []; const busy = new Set();
   const st = document.createElement('style');
   st.textContent = '.ffdl-ep{position:absolute;right:14px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(51,55,61,.85);color:#fff;border:0;cursor:pointer;z-index:3;font:700 12px Inter,sans-serif}.ffdl-ep:hover{background:rgba(255,255,255,.2)}.epc{position:relative}.epc .ffdl-ep~*{}.ffdl-pct{font:700 13px Inter,sans-serif}';
   document.head.appendChild(st);
@@ -114,8 +128,9 @@ const INJECT = String.raw`(() => {
     const d = find(k);
     if (d && d.state === 'done') { if (confirm('„' + d.title + '“ ist heruntergeladen.\n\nOK = offline ansehen, Abbrechen = zurück')) ff24desk.open(k); return; }
     if (d && d.state !== 'failed') { if (confirm('Download von „' + d.title + '“ abbrechen?')) ff24desk.remove(k); return; }
-    const r = await ff24desk.download(o);
-    if (!r.ok) alert(r.error || 'Download nicht möglich');
+    if (busy.has(k)) return;              // 2026-12-01: Klick während Start läuft ignorieren
+    busy.add(k);
+    try { const r = await ff24desk.download(o); if (!r.ok) alert(r.error || 'Download nicht möglich'); } finally { busy.delete(k); }
   }
   function paint() {
     const m = location.hash.match(/^#\/titel\/([fs])\/([^?]+)/);
