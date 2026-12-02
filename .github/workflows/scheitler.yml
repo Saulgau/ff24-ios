@@ -51,11 +51,13 @@ jobs:
           ICON=$(find ios/App/App/Assets.xcassets/AppIcon.appiconset -name "*.png" | head -1)
           cp assets/icon-1024.png "$ICON"
           PL=ios/App/App/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Scheitler" $PL
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDevelopmentRegion de" $PL || /usr/libexec/PlistBuddy -c "Add :CFBundleDevelopmentRegion string de" $PL
-          /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" $PL
-          /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" $PL
-          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" $PL
+          setze() { /usr/libexec/PlistBuddy -c "Set :$1 $3" $PL 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" $PL; }
+          setze CFBundleDisplayName string Scheitler
+          setze CFBundleDevelopmentRegion string de
+          setze UIFileSharingEnabled bool true
+          setze LSSupportsOpeningDocumentsInPlace bool true
+          setze ITSAppUsesNonExemptEncryption bool false
+          /usr/libexec/PlistBuddy -c "Print" $PL | grep -E "DisplayName|FileSharing|OpeningDocuments|DevelopmentRegion"
       - run: npx cap sync ios
       - name: IPA bauen (unsigniert)
         run: |

@@ -93,7 +93,15 @@ function desktop() {
 
 // ---------------- iPhone / iPad (Capacitor) ----------------
 function ios() {
-  const P = window.Capacitor.Plugins;
+  const alt = window.Capacitor.Plugins || {};
+  const P = {
+    Filesystem: window.capacitorFilesystemPluginCapacitor?.Filesystem || alt.Filesystem,
+    Share: window.capacitorShare?.Share || alt.Share,
+    Printer: window.capacitorPrinter?.Printer || alt.Printer,
+  };
+  for (const [name, plugin] of Object.entries(P)) {
+    if (!plugin) throw new Error(`iPhone-Funktion „${name}“ fehlt in dieser App-Version.`);
+  }
   const FS = P.Filesystem;
   const DIR = 'DOCUMENTS';
   const lesen = async (path) => {
