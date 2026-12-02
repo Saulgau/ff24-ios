@@ -1,0 +1,10 @@
+{
+  "appId": "de.scheitler.software",
+  "appName": "Scheitler",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#1f3d5c",
+    "scrollEnabled": true
+  }
+}

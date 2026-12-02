@@ -1,0 +1,40 @@
+{
+  "name": "scheitler-software",
+  "productName": "Scheitler Software",
+  "version": "1.0.0",
+  "description": "Scheitler Software – Verwaltung für rechtliche Betreuungen",
+  "author": "Scheitler Software",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "web": "node -e \"const fs=require('fs');fs.rmSync('web',{recursive:true,force:true});fs.cpSync('../web','web',{recursive:true})\"",
+    "start": "npm run web && electron .",
+    "dist:win": "npm run web && electron-builder --win nsis --x64 --publish never",
+    "dist:linux": "npm run web && electron-builder --linux AppImage --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "de.scheitler.software",
+    "productName": "Scheitler Software",
+    "copyright": "Scheitler Software",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "web/**/*", "build/icon.png"],
+    "win": { "icon": "build/icon.ico", "artifactName": "Scheitler-Software-Setup-${version}.${ext}" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Scheitler Software",
+      "uninstallDisplayName": "Scheitler Software",
+      "language": "1031",
+      "deleteAppDataOnUninstall": false
+    },
+    "linux": { "icon": "build/icon.png", "artifactName": "Scheitler-Software-${version}.${ext}", "category": "Office" }
+  }
+}
