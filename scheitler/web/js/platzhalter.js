@@ -97,7 +97,7 @@ export const STANDARD_VORLAGEN = [
   {
     name: 'Bestellung anzeigen (Betreuerausweis)', kategorie: 'Brief', empfaenger: 'beteiligter',
     betreff: 'Anzeige der Betreuung – {{Klient.Name}}, geb. {{Klient.Geburtsdatum}}',
-    inhalt: '<p>{{Empfaenger.Anrede}}</p><p>hiermit teile ich Ihnen mit, dass ich durch Beschluss des {{Gericht.Name}} (Az. {{Gericht.Aktenzeichen}}) zur rechtlichen Betreuerin / zum rechtlichen Betreuer von {{Klient.Name}}, wohnhaft {{Klient.Anschrift}}, bestellt wurde.</p><p>Die Betreuung umfasst folgende Aufgabenkreise: {{Gericht.Aufgabenkreise}}.</p><p>Eine Kopie des Betreuerausweises liegt bei. Ich bitte Sie, Schriftverkehr künftig an meine Anschrift zu richten.</p><p>Mit freundlichen Grüßen</p><p><br>{{Betreuer.Name}}</p><p><small>Anlage: Kopie Betreuerausweis</small></p>',
+    inhalt: '<p>{{Empfaenger.Anrede}}</p><p>hiermit teile ich Ihnen mit, dass ich durch gerichtlichen Beschluss ({{Gericht.Name}}, Az. {{Gericht.Aktenzeichen}}) zur rechtlichen Betreuerin / zum rechtlichen Betreuer von {{Klient.Name}}, wohnhaft {{Klient.Anschrift}}, bestellt wurde.</p><p>Die Betreuung umfasst folgende Aufgabenkreise: {{Gericht.Aufgabenkreise}}.</p><p>Eine Kopie des Betreuerausweises liegt bei. Ich bitte Sie, Schriftverkehr künftig an meine Anschrift zu richten.</p><p>Mit freundlichen Grüßen</p><p><br>{{Betreuer.Name}}</p><p><small>Anlage: Kopie Betreuerausweis</small></p>',
   },
   {
     name: 'Anschreiben an das Betreuungsgericht', kategorie: 'Gericht', empfaenger: 'gericht',

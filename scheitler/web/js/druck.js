@@ -7,19 +7,19 @@ import { RECHTSSTAND } from './vbvg.js';
 import { monatsbetrag } from './vermoegen.js';
 
 const CSS = `
-@page { size: A4; margin: 0; }
+@page { size: A4; margin: 12mm 20mm 22mm 25mm; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body { font-family: "Segoe UI", Arial, Helvetica, sans-serif; font-size: 10.5pt; color: #111; line-height: 1.4; }
-.seite { width: 210mm; min-height: 297mm; padding: 15mm 20mm 25mm 25mm; position: relative; page-break-after: always; }
+.seite { position: relative; page-break-after: always; }
 .seite:last-child { page-break-after: auto; }
 .kopf { text-align: right; font-size: 9pt; color: #333; min-height: 27mm; border-bottom: 0.4pt solid #999; padding-bottom: 2mm; }
 .kopf .name { font-size: 14pt; font-weight: 600; color: #1f3d5c; }
-.brief .anschrift { position: absolute; top: 50mm; left: 25mm; width: 85mm; height: 40mm; }
+.brief .anschrift { position: absolute; top: 33mm; left: 0; width: 85mm; height: 40mm; }
 .brief .ruecksende { font-size: 7pt; color: #444; border-bottom: 0.3pt solid #999; margin-bottom: 2mm; padding-bottom: .5mm; white-space: nowrap; overflow: hidden; }
-.brief .infoblock { position: absolute; top: 55mm; left: 125mm; width: 70mm; font-size: 9pt; }
+.brief .infoblock { position: absolute; top: 38mm; left: 100mm; width: 65mm; font-size: 9pt; }
 .brief .infoblock td { padding: 0 2mm 0 0; vertical-align: top; }
-.brief .text { margin-top: 85mm; }
+.brief .text { margin-top: 58mm; }
 .betreff { font-weight: 700; margin: 0 0 6mm; }
 h1 { font-size: 15pt; margin: 6mm 0 2mm; color: #1f3d5c; }
 h2 { font-size: 12pt; margin: 6mm 0 2mm; color: #1f3d5c; }
@@ -29,12 +29,13 @@ table.daten { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-si
 table.daten th, table.daten td { border-bottom: 0.4pt solid #bbb; padding: 1.3mm 1.5mm; text-align: left; vertical-align: top; }
 table.daten th { background: #eef2f6; font-weight: 600; }
 table.daten td.betrag, table.daten th.betrag { text-align: right; white-space: nowrap; }
+table.daten td:first-child { min-width: 42mm; }
 table.daten tr.summe td { font-weight: 700; border-top: 1pt solid #333; border-bottom: none; }
 table.daten tr.zwischensumme td { font-weight: 600; background: #f6f8fa; }
 table.kv td { border: none; padding: .6mm 2mm .6mm 0; }
 table.kv td:first-child { color: #555; width: 55mm; }
-.fuss { position: absolute; bottom: 10mm; left: 25mm; right: 20mm; font-size: 7.5pt; color: #555; border-top: 0.4pt solid #999; padding-top: 1.5mm; display: flex; justify-content: space-between; gap: 4mm; }
-.unterschrift { margin-top: 18mm; display: flex; gap: 20mm; }
+.fuss { display: none; }
+.unterschrift { margin-top: 14mm; display: flex; gap: 20mm; }
 .unterschrift div { border-top: 0.5pt solid #333; padding-top: 1mm; width: 70mm; font-size: 9pt; }
 .hinweis { font-size: 8.5pt; color: #444; }
 mark.fehlt { background: #ffe08a; }
@@ -55,8 +56,22 @@ function fusszeile(ei) {
   return `<div class="fuss"><span>${esc(links)}</span><span>${esc(mitte)}</span><span>${esc(rechts)}</span></div>`;
 }
 
+function cssText(t) {
+  return `"${String(t || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, ' ')}"`;
+}
+
+// Fußzeile auf jeder Seite: Büro | Bank | Seite x / y
+function seitenrand(ei) {
+  const links = [ei.buero_name, [ei.buero_strasse, [ei.buero_plz, ei.buero_ort].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
+  const mitte = [ei.buero_bank, ei.buero_iban ? `IBAN ${ibanFormat(ei.buero_iban)}` : '', ei.buero_steuernummer ? `St.-Nr. ${ei.buero_steuernummer}` : ''].filter(Boolean).join(' · ');
+  const box = 'font-family: Arial, Helvetica, sans-serif; font-size: 7.5pt; color: #555; border-top: 0.4pt solid #999; vertical-align: top; padding-top: 2mm; padding-right: 4mm;';
+  const text = [links, mitte].filter(Boolean).join('  ·  ');
+  return `@page { @bottom-left { content: ${cssText(text)}; ${box} width: 86%; }
+    @bottom-right { content: "Seite " counter(page) " / " counter(pages); ${box} text-align: right; width: 14%; padding-right: 0; } }`;
+}
+
 export function dokument(titel, seitenHtml) {
-  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${esc(titel)}</title><style>${CSS}</style></head><body>${seitenHtml}</body></html>`;
+  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${esc(titel)}</title><style>${CSS}${seitenrand(e())}</style></head><body>${seitenHtml}</body></html>`;
 }
 
 /**
