@@ -9,14 +9,35 @@ import { importieren, istBdbOrdner } from '../bdbimport.js';
 import { sicherungErstellen, sicherungEinspielen } from '../sicherung.js';
 import { neuLaden, app, gehe } from '../main.js';
 
-const REITER = [['buero', 'Büro'], ['betreuer', 'Betreuer'], ['sicherung', 'Sicherung'], ['uebernahme', 'Datenübernahme'], ['darstellung', 'Darstellung'], ['info', 'Info & Recht']];
+const REITER = [['hilfe', 'Erste Schritte'], ['buero', 'Büro'], ['betreuer', 'Betreuer'], ['sicherung', 'Sicherung'], ['uebernahme', 'Datenübernahme'], ['darstellung', 'Darstellung'], ['info', 'Info & Recht']];
 
 export async function anzeigen(w, { reiter = 'buero' }) {
   w.innerHTML = `<div class="innen">${kopf('Einstellungen')}
     <nav class="reiter">${REITER.map(([r, t]) => `<a href="#/einstellungen/${r}" class="${r === reiter ? 'aktiv' : ''}">${t}</a>`).join('')}</nav>
     <div id="einst"></div></div>`;
   const z = w.querySelector('#einst');
-  ({ buero, betreuer, sicherung, uebernahme, darstellung, info }[reiter] || buero)(z);
+  ({ hilfe, buero, betreuer, sicherung, uebernahme, darstellung, info }[reiter] || buero)(z);
+}
+
+function hilfe(z) {
+  const schritt = (n, titel, text, link) => `<li><b>${titel}</b><br>${text}${link ? ` <a href="${link}">→ öffnen</a>` : ''}</li>`;
+  z.innerHTML = `<section class="karte"><header><h2>Erste Schritte</h2></header><ol class="anleitung">
+    ${schritt(1, 'Büro und Betreuer prüfen', 'Briefkopf, Bankverbindung und bei jedem Betreuer die Vergütungsstufe (1 oder 2) mit Datum eintragen.', '#/einstellungen/betreuer')}
+    ${schritt(2, 'Alte Daten übernehmen (falls bisher „BdB at work“)', 'Einmalig den alten Datenordner wählen – alles wird übernommen, nichts geht verloren.', '#/einstellungen/uebernahme')}
+    ${schritt(3, 'Klienten anlegen oder prüfen', 'In jeder Akte unter „Betreuung“: Gericht, Aktenzeichen, Beginn, Aufgabenkreise und den Vergütungsstatus (Wohnform, mittellos ja/nein).', '#/klienten')}
+    ${schritt(4, 'Täglich: Übersicht', 'Zeigt fällige Wiedervorlagen, Termine, ablaufende Überprüfungsfristen und abrechenbare Quartale.', '#/start')}
+    ${schritt(5, 'Alle drei Monate: Abrechnen', 'Unter „Abrechnung“ stehen alle abrechenbaren Quartale, sortiert nach Ablauf der 15-Monats-Frist. Ein Klick berechnet die Fallpauschalen und erstellt den Antrag als PDF.', '#/abrechnung')}
+    ${schritt(6, 'Vermögen', 'Konten anlegen, Kontoauszüge (CSV oder CAMT von der Bank) einlesen, Kategorien vorschlagen lassen – die Rechnungslegung und das Vermögensverzeichnis entstehen dann auf Knopfdruck.', '')}
+    ${schritt(7, 'Briefe', 'In der Akte unter „Schreiben“ eine Vorlage wählen – Name, Anschrift, Aktenzeichen usw. werden automatisch eingesetzt. Fehlende Angaben werden gelb markiert.', '#/vorlagen')}
+    ${schritt(8, 'Sicherung', 'Gespeichert wird automatisch. Zusätzlich regelmäßig „Sicherung jetzt erstellen“ auf einen USB-Stick oder ein Netzlaufwerk.', '#/einstellungen/sicherung')}
+  </ol></section>
+  <section class="karte"><header><h2>Gut zu wissen</h2></header><ul>
+    <li>Pflichtfelder sind mit <span class="pflicht">*</span> markiert. Ohne sie wird nicht gespeichert – so entstehen keine unvollständigen Akten.</li>
+    <li>Leere Angaben werden überall als „–“ angezeigt.</li>
+    <li>Ein Klick auf eine Tabellenzeile öffnet den Eintrag zum Bearbeiten.</li>
+    <li>Auf dem iPhone sind die Daten getrennt von Windows. Übertragen geht über „Sicherung erstellen“ und „Sicherung zurückspielen“.</li>
+    <li>Mehrere Arbeitsplätze: den Datenordner auf ein Netzlaufwerk legen (Einstellungen › Sicherung). Immer nur an einem PC gleichzeitig arbeiten – das Programm warnt, wenn der Ordner schon geöffnet ist.</li>
+  </ul></section>`;
 }
 
 const BUERO_FELDER = [

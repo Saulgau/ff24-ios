@@ -211,3 +211,5 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
   #navigation, .aktionen, .reiter { display: none !important; }
   #inhalt { overflow: visible; padding: 0; }
 }
+
+.anleitung li { margin-bottom: 12px; line-height: 1.5; }

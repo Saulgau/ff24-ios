@@ -211,7 +211,7 @@ async function ablauf(browserTyp, name, kontextOpt) {
   pruefe(await page.locator('tbody tr').count() === 3, 'Klientenliste enthält 3 Klienten');
 
   // 10. Übersicht + Fristen + Abrechnungsseite + Adressen + Vorlagen + Einstellungen öffnen ohne Fehler
-  for (const r of ['#/start', '#/fristen', '#/abrechnung', '#/adressen', '#/vorlagen', '#/einstellungen/betreuer', '#/einstellungen/sicherung', '#/einstellungen/info', '#/einstellungen/buero']) {
+  for (const r of ['#/einstellungen/hilfe', '#/start', '#/fristen', '#/abrechnung', '#/adressen', '#/vorlagen', '#/einstellungen/betreuer', '#/einstellungen/sicherung', '#/einstellungen/info', '#/einstellungen/buero']) {
     await page.goto(URL0 + r);
     await page.locator('h1').first().waitFor();
     pruefe(await page.locator('.box.fehler', { hasText: 'konnte nicht angezeigt' }).count() === 0, `Seite ${r} öffnet`);
