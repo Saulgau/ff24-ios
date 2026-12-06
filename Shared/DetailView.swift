@@ -192,7 +192,7 @@ struct DetailView: View {
         return VStack(alignment: .leading, spacing: 14) {
             ForEach(rows, id: \.0) { k, v in
                 HStack(alignment: .top, spacing: 0) {
-                    Text(k).font(.inter(16, .semibold)).foregroundColor(FF.text2).frame(width: 110 * FF.scale, alignment: .leading)
+                    Text(k).font(.inter(16, .semibold)).foregroundColor(FF.text2).lineLimit(1).minimumScaleFactor(0.75).frame(width: 110 * FF.scale, alignment: .leading)
                     Text(v).font(.inter(16)).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
