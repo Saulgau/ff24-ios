@@ -120,6 +120,10 @@ struct TVMeta: View {
             if !it.year.isEmpty { Text(it.year).font(.tv(24)).foregroundColor(FF.text2) }
             Text(it.isSeries ? seasonsText(it.seasons) : mfmt(it.min)).font(.tv(24)).foregroundColor(FF.text2)
             if !it.genres.isEmpty { Text(it.genres.prefix(2).joined(separator: " • ")).font(.tv(24, .medium)).foregroundColor(.white) }
+            if !it.fsk.isEmpty {
+                Text("FSK " + it.fsk).font(.tv(18, .bold)).foregroundColor(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 2).overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.6), lineWidth: 1.5))
+            }
             if !it.isSeries && !it.quality.isEmpty {
                 Text(it.quality.lowercased().contains("sd") ? "SD" : "HD").font(.tv(18, .bold)).foregroundColor(.white)
                     .padding(.horizontal, 8).padding(.vertical, 2).overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.6), lineWidth: 1.5))

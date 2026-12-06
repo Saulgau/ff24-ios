@@ -101,6 +101,10 @@ struct DetailView: View {
                             if !it.year.isEmpty { Text(it.year) }
                             let len = it.isSeries ? seasonsText(it.seasons) : mfmt(it.min)
                             if !len.isEmpty { Text(len) }
+                            if !it.fsk.isEmpty {
+                                Text("FSK " + it.fsk).font(.inter(12, .bold)).padding(.horizontal, 4)
+                                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(FF.meta.opacity(0.75)))
+                            }
                             if !it.isSeries && !it.quality.isEmpty {
                                 Text(it.quality.lowercased().contains("sd") ? "SD" : "HD").font(.inter(12, .bold)).padding(.horizontal, 4)
                                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(FF.meta.opacity(0.75)))
@@ -178,6 +182,7 @@ struct DetailView: View {
                                         (it.isSeries ? "Jahre" : "Jahr", it.year + (!it.endYear.isEmpty && it.endYear != it.year ? "–" + it.endYear : ""))]
         if it.isSeries { rows.append(("Umfang", "\(it.seasons) Staffeln · \(it.episodes) Folgen")) }
         else { rows.append(("Laufzeit", mfmt(it.min))); rows.append(("Qualität", it.quality.isEmpty ? "HD" : it.quality)) }
+        if !it.fsk.isEmpty { rows.append(("Altersfreigabe", "FSK " + it.fsk)) }
         if it.rating > 0 {
             let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = Locale(identifier: "de_DE")
             rows.append(("Bewertung", "\(fmt1(it.rating)) / 10 (\(f.string(from: NSNumber(value: it.votes)) ?? "") Stimmen)"))
