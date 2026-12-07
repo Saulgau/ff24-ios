@@ -875,8 +875,11 @@ final class PlayerModel: NSObject, ObservableObject {
     private func play(url: String, title: String, poster: String, start: Double) {
         guard let u = URL(string: url) else { error = "Ungültige Adresse."; return }
         teardownObservers()
+        sendStats()
+        statsTitle = title; statsKind = url.contains(".m3u8") ? "hls" : (u.isFileURL ? "download" : "mp4")
         let item = AVPlayerItem(url: u)
-        item.preferredForwardBufferDuration = 30
+        // 2026-12-07 Owner: „puffern wie YouTube“ – 2 Min Vorrat statt 30 s, per app-config.json (player.buffer.iosForwardS) änderbar
+        item.preferredForwardBufferDuration = RemoteCfg.num("player.buffer.iosForwardS", 120)
         // Kontrollzentrum/Sperrbildschirm: nur Titel + Poster, nie FilmFrei24
         var np: [String: Any] = [MPMediaItemPropertyTitle: title]
         MPNowPlayingInfoCenter.default().nowPlayingInfo = np
@@ -1287,6 +1290,7 @@ final class PlayerModel: NSObject, ObservableObject {
         nextTimer?.invalidate(); scrubTask?.cancel(); uiTimer?.invalidate(); uiTimer = nil
         teardownObservers()
         player?.pause()
+        sendStats()
         player?.replaceCurrentItem(with: nil)
         // Kontrollzentrum leeren: nach dem Schließen steht dort nichts mehr (weder Titel noch Seitenname)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -1296,6 +1300,38 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         remoteSet = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    // 2026-12-07 Owner: „du musst das wissen“ – nach dem Schauen kurz melden, wie es lief (Hänger, verlorene Bilder,
+    // Gerät). Geht an filmfrei24.com/api/app-stats.php, keine Nutzerdaten.
+    private var statsTitle = "", statsKind = ""
+    private func sendStats() {
+        guard !statsTitle.isEmpty, RemoteCfg.bool("player.stats", true),
+              let ev = player?.currentItem?.accessLog()?.events, !ev.isEmpty else { return }
+        let watched = ev.reduce(0.0) { $0 + max(0, $1.durationWatched) }
+        let title = statsTitle; statsTitle = ""
+        guard watched >= 20 else { return }
+        var u = utsname(); uname(&u)
+        let model = withUnsafePointer(to: &u.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }
+        let info = Bundle.main.infoDictionary
+        let ver = (info?["CFBundleShortVersionString"] as? String ?? "?") + " (" + (info?["CFBundleVersion"] as? String ?? "?") + ")"
+        #if os(tvOS)
+        let app = "tvos"
+        #else
+        let app = "ios"
+        #endif
+        let j: [String: Any] = [
+            "app": app, "ver": ver, "os": UIDevice.current.systemName, "osv": UIDevice.current.systemVersion, "model": model,
+            "title": title, "kind": statsKind, "playMs": Int(watched * 1000),
+            "dropped": ev.reduce(0) { $0 + max(0, $1.numberOfDroppedVideoFrames) },
+            "stalls": ev.reduce(0) { $0 + max(0, $1.numberOfStalls) },
+            "startMs": Int(max(0, ev.first?.startupTime ?? 0) * 1000),
+            "bitrate": Int(max(0, ev.last?.indicatedBitrate ?? 0)),
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: j), let url = URL(string: "https://filmfrei24.com/api/app-stats.php") else { return }
+        var r = URLRequest(url: url); r.httpMethod = "POST"; r.httpBody = body
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        URLSession.shared.dataTask(with: r).resume()
     }
 
     private func teardownObservers() {
