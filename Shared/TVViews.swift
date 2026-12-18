@@ -480,51 +480,7 @@ struct TVDetail: View {
                     .padding(.horizontal, TVL.side).padding(.top, 150)
                     .frame(minHeight: 700, alignment: .bottomLeading)
 
-                    if it.isSeries && !seasons.isEmpty {
-                        VStack(alignment: .leading, spacing: 16) {
-                            Text("Staffeln und Folgen").font(.tv(30, .bold)).foregroundColor(.white).padding(.leading, TVL.side)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 14) {
-                                    ForEach(seasons) { s in
-                                        Button { cur = s.n } label: { Text("Staffel \(s.n)").font(.tv(24, .semibold)).padding(.horizontal, 22).frame(height: 52) }
-                                            .buttonStyle(TVPillStyle(selected: cur == s.n)).focused($focus, equals: "season.\(s.n)")
-                                    }
-                                }.padding(.horizontal, TVL.side).padding(.vertical, 10)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .focusSection()
-                            // Folge → hoch = die AKTUELLE Staffel (nicht geometrisch z. B. Staffel 6)
-                            .defaultFocus($focus, "season.\(cur)", priority: .userInitiated)
-                            let se = seasons.first { $0.n == cur } ?? seasons[0]
-                            let eps = se.episodes.filter(\.ok)
-                            let lp = store.last(it)
-                            let targetEp = lastEp[se.n].flatMap { n in eps.contains { $0.n == n } ? n : nil }
-                                ?? (lp?.season == se.n ? lp?.episode.flatMap { n in eps.contains { $0.n == n } ? n : nil } : nil) ?? eps.first?.n ?? 1
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(alignment: .top, spacing: 26) {
-                                    ForEach(eps) { e in
-                                        VStack(alignment: .leading, spacing: 10) {
-                                            Button { router.playEpisode(it.id, se.n, e.n, start: -1) } label: {
-                                                ZStack(alignment: .bottomLeading) {
-                                                    Color(hex: 0x141A21)
-                                                    Img(url: e.thumb, fallback: it.card)
-                                                    LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
-                                                    Image(systemName: "play.fill").font(.system(size: 26)).foregroundColor(.white).padding(14)
-                                                }.frame(width: TVL.cardW, height: TVL.cardH)
-                                            }.buttonStyle(TVFocusStyle()).focused($focus, equals: "ep.\(se.n).\(e.n)")
-                                            Text("\(e.n). " + (e.title.isEmpty ? "Folge \(e.n)" : e.title)).font(.tv(23, .semibold)).foregroundColor(.white).lineLimit(1)
-                                            Text([e.min > 0 ? "\(e.min) Min." : "", e.desc].filter { !$0.isEmpty }.joined(separator: " · "))
-                                                .font(.tv(19)).foregroundColor(FF.text2).lineLimit(2)
-                                        }.frame(width: TVL.cardW)
-                                    }
-                                }.padding(.horizontal, TVL.side).padding(.vertical, 24)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .focusSection()
-                            // Staffel → runter = zuletzt gewählte Folge dieser Staffel (sonst Fortschritt, sonst erste)
-                            .defaultFocus($focus, "ep.\(se.n).\(targetEp)", priority: .userInitiated)
-                        }.padding(.top, 30)
-                    }
+                    if it.isSeries && !seasons.isEmpty { seasonSection }
                     if !sim.isEmpty {
                         TVRow(title: "Das könnte dir auch gefallen", items: sim, focus: $focus, rowId: "sim", last: lastSim, open: router.open).padding(.top, 34)
                     }
@@ -549,6 +505,62 @@ struct TVDetail: View {
             if f.hasPrefix("sim|") { lastSim = String(f.dropFirst(4)) }
         }
         .sheet(isPresented: $report) { ReportSheet(title: it.title, url: titleURL(it), pos: 0) }
+    }
+
+
+    /// 2026-12-18: Staffeln + Folgen als eigener Teil (sonst bricht der Swift-Compiler bei der Typprüfung ab)
+    @ViewBuilder private var seasonSection: some View {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text("Staffeln und Folgen").font(.tv(30, .bold)).foregroundColor(.white).padding(.leading, TVL.side)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 14) {
+                                    ForEach(seasons) { s in
+                                        Button { cur = s.n } label: { Text("Staffel \(s.n)").font(.tv(24, .semibold)).padding(.horizontal, 22).frame(height: 52) }
+                                            .buttonStyle(TVPillStyle(selected: cur == s.n)).focused($focus, equals: "season.\(s.n)")
+                                    }
+                                }.padding(.horizontal, TVL.side).padding(.vertical, 10)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .focusSection()
+                            // Folge → hoch = die AKTUELLE Staffel (nicht geometrisch z. B. Staffel 6)
+                            .defaultFocus($focus, "season.\(cur)", priority: .userInitiated)
+                            let se = seasons.first { $0.n == cur } ?? seasons[0]
+                            let eps = se.episodes.filter(\.ok)
+                            let targetEp = targetEpisode(se, eps)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(alignment: .top, spacing: 26) {
+                                    ForEach(eps) { e in episodeCard(se, e) }
+                                }.padding(.horizontal, TVL.side).padding(.vertical, 24)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .focusSection()
+                            // Staffel → runter = zuletzt gewählte Folge dieser Staffel (sonst Fortschritt, sonst erste)
+                            .defaultFocus($focus, "ep.\(se.n).\(targetEp)", priority: .userInitiated)
+                        }.padding(.top, 30)
+                    }
+
+    private func episodeCard(_ se: WebSeason, _ e: WebEpisode) -> some View {
+        let sub: String = [e.min > 0 ? "\(e.min) Min." : "", e.desc].filter { !$0.isEmpty }.joined(separator: " · ")
+        let title: String = "\(e.n). " + (e.title.isEmpty ? "Folge \(e.n)" : e.title)
+        return VStack(alignment: .leading, spacing: 10) {
+            Button { router.playEpisode(it.id, se.n, e.n, start: -1) } label: {
+                ZStack(alignment: .bottomLeading) {
+                    Color(hex: 0x141A21)
+                    Img(url: e.thumb, fallback: it.card)
+                    LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
+                    Image(systemName: "play.fill").font(.system(size: 26)).foregroundColor(.white).padding(14)
+                }.frame(width: TVL.cardW, height: TVL.cardH)
+            }.buttonStyle(TVFocusStyle()).focused($focus, equals: "ep.\(se.n).\(e.n)")
+            Text(title).font(.tv(23, .semibold)).foregroundColor(.white).lineLimit(1)
+            Text(sub).font(.tv(19)).foregroundColor(FF.text2).lineLimit(2)
+        }.frame(width: TVL.cardW)
+    }
+
+    /// Zielfolge einer Staffel: zuletzt gewählte, sonst die aus dem Fortschritt, sonst die erste.
+    private func targetEpisode(_ se: WebSeason, _ eps: [WebEpisode]) -> Int {
+        if let n = lastEp[se.n], eps.contains(where: { $0.n == n }) { return n }
+        if let p = store.last(it), p.season == se.n, let n = p.episode, eps.contains(where: { $0.n == n }) { return n }
+        return eps.first?.n ?? 1
     }
 
     private var tvInfo: some View {
