@@ -226,6 +226,7 @@ struct Root: View {
             }
         }
         .background(FF.bg.ignoresSafeArea())
+        .overlay(SnowOverlay())   // 2026-12-18 Weihnachts-Schnee (1.–31.12.), Player liegt darüber
         .fullScreenCover(item: $router.play) { PlayerView(req: $0) }
         .toast($router.toast)
         .onOpenURL { u in Task { await router.deep(u) } }
@@ -258,6 +259,7 @@ struct Root: View {
             }
         }
         .background(FF.bg.ignoresSafeArea())
+        .overlay(SnowOverlay())   // 2026-12-18 Weihnachts-Schnee (1.–31.12.), Player liegt darüber
         .fullScreenCover(item: $router.play) { PlayerView(req: $0) }
         .sheet(item: $router.menuFor) { ContinueMenu(it: $0).presentationDetents([.height(260)]) }
         .toast($router.toast)

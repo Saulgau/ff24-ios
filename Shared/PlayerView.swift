@@ -985,13 +985,13 @@ final class PlayerModel: NSObject, ObservableObject {
         else if let iv = i.intro, t >= iv.0, t < iv.1 - 1 { showSkip = true; skipLabel = "Intro überspringen"; skipTo = iv.1 }
         else { showSkip = false }
         // Knopf erscheint -> Fokus darauf, OK drückt ihn (nicht Pause)
-        if showSkip && !wasSkip && (!visible || focus == .play) { focus = .skip }
+        if showSkip && !wasSkip && (!visible || focus == .play || focus == .next) { focus = .skip }
         if !showSkip && focus == .skip { focus = .play }
         if i.next != nil, dur > 120 {
             let creditsAt = i.credits ?? (dur - 25)
             let inCredits = t >= creditsAt
             if inCredits && !showNext && !nextDismissed {
-                showNext = true; if !visible || focus == .play || focus == .skip { focus = .nextGo }
+                showNext = true; if !visible || focus == .play || focus == .skip || focus == .next { focus = .nextGo }
                 if playing { startCountdown() }
             }
             if !inCredits {
@@ -1181,15 +1181,17 @@ final class PlayerModel: NSObject, ObservableObject {
 
     enum Key { case ok, playPause, back, left, right, up, down }
 
-    private func topRow() -> [PF] {
+    /// Fokus-Kette: siehe PlayerFocus.swift (2026-12-18).
+    private func topRow() -> [PF] { PlayerFocus.topRow(fctx()) }
+    private var nextAvail: Bool { info?.next != nil && !showNext && !showSkip }
+    private func fctx() -> FocusCtx {
         #if os(tvOS)
-        let x: [PF] = []
+        let tv = true
         #else
-        let x: [PF] = [.close]
+        let tv = false
         #endif
-        return x + (showCcBtn ? [.cc, .spd, .set] : [.spd, .set])
+        return FocusCtx(tv: tv, showCc: showCcBtn, overlay: overlay(), nextAvail: nextAvail)
     }
-    private func bottomRow() -> [PF] { [.seek] + (info?.next != nil && !showNext && !showSkip ? [.next] : []) }
     private func overlay() -> PF? { showNext && info?.next != nil ? .nextGo : (showSkip ? .skip : nil) }
 
     private func activate(_ f: PF) {
@@ -1209,30 +1211,9 @@ final class PlayerModel: NSObject, ObservableObject {
     var onReportFromRemote: (() -> Void)?
 
     private func move(_ k: Key) {
-        #if os(tvOS)
-        let mid: [PF] = [.play]
-        #else
-        let mid: [PF] = [.rw, .play, .ff]
-        #endif
-        let row = topRow().contains(focus) ? topRow() : mid.contains(focus) ? mid : bottomRow().contains(focus) ? bottomRow() : [focus]
-        switch k {
-        case .left, .right:
-            if let i = row.firstIndex(of: focus) {
-                let j = i + (k == .right ? 1 : -1)
-                if row.indices.contains(j) { focus = row[j] }
-            }
-        case .up:
-            if topRow().contains(focus) { break }
-            // 2026-10-23: ohne Untertitel ist das UT-Symbol weg → nie auf einen unsichtbaren Knopf springen
-            if mid.contains(focus) { focus = showCcBtn ? .cc : .spd }
-            else if focus == .skip || focus == .nextGo { focus = .play }
-            else { focus = overlay() ?? .play }
-        case .down:
-            if topRow().contains(focus) { focus = .play }
-            else if mid.contains(focus) { focus = overlay() ?? .seek }
-            else if focus == .skip || focus == .nextGo { focus = .seek }
-        default: break
-        }
+        let d: PFDir
+        switch k { case .up: d = .up; case .down: d = .down; case .left: d = .left; case .right: d = .right; default: return }
+        focus = PlayerFocus.move(fctx(), from: focus, d)
     }
 
     /// Fernbedienung (Apple TV). OK drückt immer den markierten Knopf; ausgeblendet: OK = Skip/Nächste Folge, sonst Pause.
@@ -1266,14 +1247,15 @@ final class PlayerModel: NSObject, ObservableObject {
         case .ok:
             if !visible {
                 if let o = overlay(), focus == o || focus == .play { activate(o) } else { toggle(); show(.play) }
-            } else { activate(focus) }
+            } else { if repeatCount > 0 { return }; focus = PlayerFocus.valid(fctx(), focus); activate(focus) }
         case .left, .right:
             let d = k == .right ? step : -step
             // 2026-10-23 User: 10 s spulen auch ohne erst zur Leiste zu gehen – nur oben bewegt links/rechts den Fokus
             if visible && topRow().contains(focus) { if repeatCount == 0 { move(k) } }
             else { show(.seek); scrubBy(d) }
         case .up, .down:
-            if !visible { show(overlay() ?? .play) } else { move(k) }
+            // gehaltene Taste: Fokus nur einmal pro Druck bewegen
+            if !visible { show(PlayerFocus.onShow(fctx(), k == .up ? .up : .down)) } else if repeatCount == 0 { move(k) }
         }
     }
 

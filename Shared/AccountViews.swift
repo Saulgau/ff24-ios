@@ -209,6 +209,9 @@ struct SettingsView: View {
     @State private var pw1 = ""
     @State private var pw2 = ""
     @State private var confirm: (String, String)? = nil
+    @AppStorage("ff24.trailerAuto") private var trailerAuto = true
+    @AppStorage("ff24.trailerSound") private var trailerSound = true
+    @AppStorage("ff24.snow") private var snow = true
     #if os(iOS)
     @State private var photo: PhotosPickerItem?
     #endif
@@ -255,8 +258,18 @@ struct SettingsView: View {
                             SetRow(title: "Angeschaut-Liste leeren", sub: "Entfernt alle fertig geschauten Titel.", last: true) { GreyButton(label: "Leeren") { confirm = ("clear_watched", "Angeschaut-Liste leeren") } }
                         }
                         BoxCard(title: "Wiedergabe") {
-                            SetRow(title: "Forced-Untertitel automatisch", sub: "Deutsche Untertitel bei fremdsprachigen Stellen.", last: true) {
+                            SetRow(title: "Forced-Untertitel automatisch", sub: "Deutsche Untertitel bei fremdsprachigen Stellen.") {
                                 Toggle("", isOn: $store.subtitlesDefault).labelsHidden().tint(FF.blue)
+                            }
+                            // 2026-12-18 Master-Prompt: Trailer-Autoplay/Ton + Weihnachtsdeko abschaltbar (nur dieses Gerät)
+                            SetRow(title: "Trailer automatisch abspielen", sub: "Bleibst du kurz auf einem Titel, startet der Trailer im Hintergrund.") {
+                                Toggle("", isOn: $trailerAuto).labelsHidden().tint(FF.blue)
+                            }
+                            SetRow(title: "Trailer mit Ton", sub: "Aus = Trailer laufen stumm.") {
+                                Toggle("", isOn: $trailerSound).labelsHidden().tint(FF.blue)
+                            }
+                            SetRow(title: "Schnee im Dezember", sub: "Weihnachtliche Schneeflocken vom 1. bis 31. Dezember.", last: true) {
+                                Toggle("", isOn: $snow).labelsHidden().tint(FF.blue)
                             }
                         }
                         BoxCard(title: "Mehr") {

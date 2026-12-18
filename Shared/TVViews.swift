@@ -26,6 +26,10 @@ struct TVBackdrop: View {
     var delay: Double = 2.5
     @State private var player: AVPlayer?
     @State private var showVideo = false
+    // 2026-12-18 Master-Prompt: Trailer automatisch MIT Ton (Einstellungen „Trailer automatisch“/„Trailer mit Ton“)
+    @AppStorage("ff24.trailerAuto") private var auto = true
+    @AppStorage("ff24.trailerSound") private var sound = true
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ZStack {
@@ -43,13 +47,13 @@ struct TVBackdrop: View {
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.45), value: item?.key)
-        .task(id: (item?.key ?? "") + (trailer ?? "")) {
+        .task(id: (item?.key ?? "") + (trailer ?? "") + (auto ? "1" : "0")) {
             stop()
-            guard let t = trailer, let u = URL(string: t) else { return }
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard auto, let t = trailer, let u = URL(string: t) else { return }
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))   // schnelles Durchscrollen startet nichts
             if Task.isCancelled { return }
             let p = AVPlayer(url: u)
-            p.isMuted = true
+            p.isMuted = !sound
             player = p
             p.play()
             // erst einblenden, wenn wirklich Bilder laufen (Laden kann dauern), sonst Standbild lassen
@@ -60,6 +64,8 @@ struct TVBackdrop: View {
             }
         }
         .onDisappear { stop() }
+        .onChange(of: sound) { s in player?.isMuted = !s }
+        .onChange(of: phase) { p in if p != .active { stop() } }   // Hintergrund: sofort aus
     }
 
     private func stop() { player?.pause(); player = nil; showVideo = false }
@@ -204,6 +210,8 @@ struct TVRow: View {
     var progress = false
     var focus: FocusState<String?>.Binding
     var rowId: String
+    /// 2026-12-18 Master-Prompt: zuletzt gewählter Titel dieser Reihe (Item.key) – hoch/runter in die Reihe landet wieder dort
+    var last: String? = nil
     let open: (Item) -> Void
     @EnvironmentObject var store: Store
 
@@ -228,7 +236,9 @@ struct TVRow: View {
                 .padding(.horizontal, TVL.side).padding(.vertical, 24)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
+        .defaultFocus(focus, rowId + "|" + ((last.flatMap { k in items.contains { $0.key == k } ? k : nil }) ?? items.first?.key ?? ""), priority: .userInitiated)
         .id(rowId)
     }
 }
@@ -243,7 +253,9 @@ struct TVNav: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            HStack(spacing: 10) { BrandMark(size: 34); Text("FilmFrei24").font(.tv(28, .heavy)).foregroundColor(.white); BetaTag(size: 15 / FF.scale) }.padding(.trailing, 26)
+            // 2026-12-18 Master-Prompt: Logo links, Navigation rechts, kein Beta-Abzeichen am Fernseher
+            HStack(spacing: 10) { BrandMark(size: 34); Text("FilmFrei24").font(.tv(28, .heavy)).foregroundColor(.white) }.padding(.trailing, 26)
+            Spacer(minLength: 26)
             ForEach(TVNav.tabs, id: \.0) { t in
                 Button { router.switchTab(t.0) } label: {
                     Group {
@@ -254,7 +266,6 @@ struct TVNav: View {
                 }
                 .buttonStyle(TVPillStyle(selected: router.tab == t.0))
             }
-            Spacer()
         }
         .padding(.horizontal, TVL.side).padding(.top, 34)
         .focusSection()
@@ -310,6 +321,8 @@ struct TVHome: View {
     @State private var heroIdx = 0
     @State private var shown: Item?
     @State private var focusTask: Task<Void, Never>?
+    @State private var lastInRow: [String: String] = [:]   // Reihe → zuletzt gewählter Titel
+    @State private var curRow: String?
 
     private var list: [Item] { kind == "filme" ? store.web.films : kind == "serien" ? store.web.series : store.web.all }
 
@@ -337,6 +350,7 @@ struct TVHome: View {
                                 }.padding(.leading, 30)
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .focusSection()
                         .onMoveCommand { d in
                             guard heroes.count > 1 else { return }
@@ -352,13 +366,17 @@ struct TVHome: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         LazyVStack(alignment: .leading, spacing: 34) {
                             ForEach(rows(), id: \.0) { r in
-                                TVRow(title: r.1, items: r.2, top10: r.3, progress: r.0 == "cont", focus: $focus, rowId: r.0, open: r.0 == "cont" ? router.playItem : router.open)  // 2026-10-23: Weiterschauen direkt in den Player
+                                TVRow(title: r.1, items: r.2, top10: r.3, progress: r.0 == "cont", focus: $focus, rowId: r.0, last: lastInRow[r.0], open: r.0 == "cont" ? router.playItem : router.open)  // 2026-10-23: Weiterschauen direkt in den Player
                             }
                             Color.clear.frame(height: 200)
                         }.padding(.top, 10)
                     }
                     .onChange(of: focus) { f in
                         guard let f, let row = f.split(separator: "|").first, f.contains("|") else { return }
+                        lastInRow[String(row)] = f.split(separator: "|").last.map(String.init)
+                        // 2026-12-18: nur beim Reihenwechsel senkrecht scrollen – seitliches Blättern lässt Überschriften stehen
+                        guard curRow != String(row) else { return }
+                        curRow = String(row)
                         withAnimation(.easeInOut(duration: 0.3)) { sp.scrollTo(String(row), anchor: .top) }
                     }
                 }
@@ -422,6 +440,8 @@ struct TVDetail: View {
     @State private var seasons: [WebSeason] = []
     @State private var cur = 1
     @State private var report = false
+    @State private var lastEp: [Int: Int] = [:]          // Staffel → zuletzt gewählte Folge (2026-12-18)
+    @State private var lastSim: String?
 
     var body: some View {
         let trailer = it.isSeries ? nil : store.web.trailers[it.id]
@@ -452,7 +472,10 @@ struct TVDetail: View {
                             Button { report = true } label: { Label("Melden", systemImage: "flag") }.buttonStyle(TVActionStyle())
                         }
                         .padding(.top, 8)
+                        // 2026-12-18: Bereich bildschirmbreit – vorher kam man von Titeln weiter rechts nicht nach oben
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .focusSection()
+                        .defaultFocus($focus, "play", priority: .userInitiated)
                     }
                     .padding(.horizontal, TVL.side).padding(.top, 150)
                     .frame(minHeight: 700, alignment: .bottomLeading)
@@ -464,14 +487,22 @@ struct TVDetail: View {
                                 HStack(spacing: 14) {
                                     ForEach(seasons) { s in
                                         Button { cur = s.n } label: { Text("Staffel \(s.n)").font(.tv(24, .semibold)).padding(.horizontal, 22).frame(height: 52) }
-                                            .buttonStyle(TVPillStyle(selected: cur == s.n))
+                                            .buttonStyle(TVPillStyle(selected: cur == s.n)).focused($focus, equals: "season.\(s.n)")
                                     }
                                 }.padding(.horizontal, TVL.side).padding(.vertical, 10)
-                            }.focusSection()
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .focusSection()
+                            // Folge → hoch = die AKTUELLE Staffel (nicht geometrisch z. B. Staffel 6)
+                            .defaultFocus($focus, "season.\(cur)", priority: .userInitiated)
                             let se = seasons.first { $0.n == cur } ?? seasons[0]
+                            let eps = se.episodes.filter(\.ok)
+                            let lp = store.last(it)
+                            let targetEp = lastEp[se.n].flatMap { n in eps.contains { $0.n == n } ? n : nil }
+                                ?? (lp?.season == se.n ? lp?.episode.flatMap { n in eps.contains { $0.n == n } ? n : nil } : nil) ?? eps.first?.n ?? 1
                             ScrollView(.horizontal, showsIndicators: false) {
                                 LazyHStack(alignment: .top, spacing: 26) {
-                                    ForEach(se.episodes.filter(\.ok)) { e in
+                                    ForEach(eps) { e in
                                         VStack(alignment: .leading, spacing: 10) {
                                             Button { router.playEpisode(it.id, se.n, e.n, start: -1) } label: {
                                                 ZStack(alignment: .bottomLeading) {
@@ -480,18 +511,22 @@ struct TVDetail: View {
                                                     LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
                                                     Image(systemName: "play.fill").font(.system(size: 26)).foregroundColor(.white).padding(14)
                                                 }.frame(width: TVL.cardW, height: TVL.cardH)
-                                            }.buttonStyle(TVFocusStyle())
+                                            }.buttonStyle(TVFocusStyle()).focused($focus, equals: "ep.\(se.n).\(e.n)")
                                             Text("\(e.n). " + (e.title.isEmpty ? "Folge \(e.n)" : e.title)).font(.tv(23, .semibold)).foregroundColor(.white).lineLimit(1)
                                             Text([e.min > 0 ? "\(e.min) Min." : "", e.desc].filter { !$0.isEmpty }.joined(separator: " · "))
                                                 .font(.tv(19)).foregroundColor(FF.text2).lineLimit(2)
                                         }.frame(width: TVL.cardW)
                                     }
                                 }.padding(.horizontal, TVL.side).padding(.vertical, 24)
-                            }.focusSection()
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .focusSection()
+                            // Staffel → runter = zuletzt gewählte Folge dieser Staffel (sonst Fortschritt, sonst erste)
+                            .defaultFocus($focus, "ep.\(se.n).\(targetEp)", priority: .userInitiated)
                         }.padding(.top, 30)
                     }
                     if !sim.isEmpty {
-                        TVRow(title: "Das könnte dir auch gefallen", items: sim, focus: $focus, rowId: "sim", open: router.open).padding(.top, 34)
+                        TVRow(title: "Das könnte dir auch gefallen", items: sim, focus: $focus, rowId: "sim", last: lastSim, open: router.open).padding(.top, 34)
                     }
                     // 2026-10-22: „Weitere Informationen“ wie Prime (fokussierbar, damit die Fernbedienung bis hierher scrollt)
                     Button {} label: { tvInfo }.buttonStyle(TVInfoStyle()).focused($focus, equals: "info")
@@ -507,6 +542,11 @@ struct TVDetail: View {
                 if let p = store.last(it), let s = p.season, seasons.contains(where: { $0.n == s }) { cur = s } else { cur = seasons.first?.n ?? 1 }
             }
             focus = "play"
+        }
+        .onChange(of: focus) { f in
+            guard let f else { return }
+            if f.hasPrefix("ep.") { let p = f.split(separator: "."); if p.count == 3, let s = Int(p[1]), let e = Int(p[2]) { lastEp[s] = e } }
+            if f.hasPrefix("sim|") { lastSim = String(f.dropFirst(4)) }
         }
         .sheet(isPresented: $report) { ReportSheet(title: it.title, url: titleURL(it), pos: 0) }
     }
