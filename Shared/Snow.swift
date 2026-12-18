@@ -62,17 +62,21 @@ private final class SnowSim {
     var size: CGSize = .zero
     let reduce = UIAccessibility.isReduceMotionEnabled
     let weak = ProcessInfo.processInfo.physicalMemory < 2_500_000_000 || ProcessInfo.processInfo.isLowPowerModeEnabled
-    static let sprites: [Image] = [4, 6, 8, 10, 12].map { Image(uiImage: crystalImage($0)) }
+    static let sprites: [Image] = ([4, 6, 8, 10, 12] as [CGFloat]).map { Image(uiImage: crystalImage($0)) }
     static let spriteR: [CGFloat] = [4, 6, 8, 10, 12]
     static let soft = Image(uiImage: dotImage(2))
 
     func make(_ top: Bool) -> Flake {
-        let z = CGFloat.random(in: 0..<1), crys = z > 0.72
-        let r = crys ? 4 + (z - 0.72) * 26 : 0.8 + z * 2.2
-        return Flake(x: .random(in: 0..<max(1, size.width)), y: top ? .random(in: 0..<max(1, size.height)) : -r * 2 - .random(in: 0..<40), z: z, crys: crys, r: r,
-                     vy: (reduce ? 0.35 : 1) * (14 + z * 46 + .random(in: 0..<10)), sw: 10 + .random(in: 0..<25), sp: 0.4 + .random(in: 0..<1.1),
-                     ph: .random(in: 0..<7), rot: .random(in: 0..<7), vr: crys ? (.random(in: 0..<1) - 0.5) * 0.9 : 0,
-                     a: crys ? 0.75 + .random(in: 0..<0.25) : 0.35 + z * 0.6)
+        func rnd(_ m: CGFloat) -> CGFloat { CGFloat.random(in: 0..<m) }
+        let z = rnd(1), crys = z > 0.72
+        let r: CGFloat = crys ? 4 + (z - 0.72) * 26 : 0.8 + z * 2.2
+        let x = rnd(max(1, size.width))
+        let y: CGFloat = top ? rnd(max(1, size.height)) : -r * 2 - rnd(40)
+        let vy: CGFloat = (reduce ? 0.35 : 1) * (14 + z * 46 + rnd(10))
+        let vr: CGFloat = crys ? (rnd(1) - 0.5) * 0.9 : 0
+        let a: CGFloat = crys ? 0.75 + rnd(0.25) : 0.35 + z * 0.6
+        return Flake(x: x, y: y, z: z, crys: crys, r: r, vy: vy, sw: 10 + rnd(25), sp: 0.4 + rnd(1.1),
+                     ph: rnd(7), rot: rnd(7), vr: vr, a: a)
     }
 
     func step(_ now: Date, _ sz: CGSize) {

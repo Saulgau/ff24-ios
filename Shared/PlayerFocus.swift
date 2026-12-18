@@ -13,8 +13,12 @@ struct FocusCtx {
 }
 
 enum PlayerFocus {
-    static func topRow(_ c: FocusCtx) -> [PF] { (c.tv ? [] : [.close]) + (c.showCc ? [.cc, .spd, .set] : [.spd, .set]) }
-    static func midRow(_ c: FocusCtx) -> [PF] { c.tv ? [.play] : [.rw, .play, .ff] }
+    static func topRow(_ c: FocusCtx) -> [PF] {
+        let close: [PF] = c.tv ? [] : [.close]
+        let rest: [PF] = c.showCc ? [.cc, .spd, .set] : [.spd, .set]
+        return close + rest
+    }
+    static func midRow(_ c: FocusCtx) -> [PF] { let tv: [PF] = [.play], other: [PF] = [.rw, .play, .ff]; return c.tv ? tv : other }
 
     static func chain(_ c: FocusCtx) -> [[PF]] {
         var ch: [[PF]] = [topRow(c), midRow(c)]
