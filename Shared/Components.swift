@@ -86,18 +86,27 @@ struct PressStyle: ButtonStyle {
 }
 
 /// Knöpfe: auf dem Fernseher mit Fokus-Rahmen.
+/// 2026-12-19 Ticket (Suche ohne Markierung): isFocused direkt im ButtonStyle wird nie aktualisiert →
+/// in eigener View lesen (wie TVFocusStyle.FocusBody), sonst war der Rahmen nie zu sehen.
 struct FocusStyle: ButtonStyle {
-    #if os(tvOS)
-    @Environment(\.isFocused) var focused
-    #endif
     func makeBody(configuration: Configuration) -> some View {
         #if os(tvOS)
-        configuration.label.scaleEffect(focused ? 1.06 : 1).shadow(color: .black.opacity(focused ? 0.6 : 0), radius: 14)
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white, lineWidth: focused ? 3 : 0)).animation(.easeOut(duration: 0.15), value: focused)
+        Body(configuration: configuration)
         #else
         configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
         #endif
     }
+    #if os(tvOS)
+    struct Body: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            configuration.label.shadow(color: .black.opacity(focused ? 0.6 : 0), radius: 14)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white, lineWidth: focused ? 3 : 0))
+                .opacity(configuration.isPressed ? 0.85 : 1)
+        }
+    }
+    #endif
 }
 
 // MARK: - Bilder: dunkle Fläche, weich einblenden, nie ein kaputtes Symbol
