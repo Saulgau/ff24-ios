@@ -585,8 +585,8 @@ struct TVDetail: View {
 
 /// Info-Block: beim Fokus nur leicht hinterlegt (kein Zoom).
 struct TVInfoStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration) }
-    struct Body: View {
+    func makeBody(configuration: Configuration) -> some View { InfoBody(configuration: configuration) }
+    struct InfoBody: View {
         let configuration: Configuration
         @Environment(\.isFocused) private var focused   // 2026-12-19: in eigener View, im Style selbst blieb es immer false
         var body: some View {

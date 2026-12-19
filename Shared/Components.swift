@@ -91,13 +91,13 @@ struct PressStyle: ButtonStyle {
 struct FocusStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         #if os(tvOS)
-        Body(configuration: configuration)
+        FocusBody(configuration: configuration)
         #else
         configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
         #endif
     }
     #if os(tvOS)
-    struct Body: View {
+    struct FocusBody: View {
         let configuration: Configuration
         @Environment(\.isFocused) private var focused
         var body: some View {
