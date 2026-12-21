@@ -189,7 +189,7 @@ struct NeuHome: View {
             ScrollViewReader { sv in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    NeuHeroInfo(item: hero).frame(height: 500, alignment: .bottomLeading).padding(.leading, NeuL.left - NeuL.rail).id("neuTop")
+                    NeuHeroInfo(item: hero, focus: $focus, play: { router.playItem($0) }, details: { router.open($0) }).frame(height: 590, alignment: .bottomLeading).padding(.leading, NeuL.left - NeuL.rail).id("neuTop")
                     LazyVStack(alignment: .leading, spacing: 46) {
                         ForEach(allRows) { r in
                             NeuRow(row: r, focus: $focus, onFocus: { _ in }, open: { it in
@@ -201,7 +201,7 @@ struct NeuHome: View {
                 }
             }
             // Owner 21.12.: zurück in der ersten Reihe (Weiterschauen) → ganz nach oben, Logo + Text wieder komplett sichtbar
-            .onChange(of: focus.map { f in allRows.first.map { f.hasPrefix($0.id + "|") } ?? false } ?? false) { first in
+            .onChange(of: focus.map { f in f.hasPrefix("hero|") || (allRows.first.map { f.hasPrefix($0.id + "|") } ?? false) } ?? false) { first in
                 if first { withAnimation(.easeInOut(duration: 0.35)) { sv.scrollTo("neuTop", anchor: .top) } }
             }
             }
@@ -212,7 +212,8 @@ struct NeuHome: View {
         .task(id: heroes.count) {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 9_000_000_000)
-                guard !Task.isCancelled, heroes.count > 1, atTop else { continue }
+                // steht der Fokus auf den Hero-Knöpfen, bleibt der Titel stehen
+                guard !Task.isCancelled, heroes.count > 1, atTop, focus?.hasPrefix("hero|") != true else { continue }
                 heroIdx = (heroIdx + 1) % heroes.count; hero = heroes[heroIdx]
             }
         }
@@ -259,8 +260,36 @@ struct NeuHome: View {
 
 struct NeuHeroInfo: View {
     let item: Item?
+    var focus: FocusState<String?>.Binding
+    let play: (Item) -> Void
+    let details: (Item) -> Void
+    @EnvironmentObject var store: Store
     var body: some View {
-        // Owner 21.12.: Text geht genauso weich weg, wie er kommt (Überblendung statt hartem Wechsel)
+        VStack(alignment: .leading, spacing: 26) {
+            text
+            // Owner 21.12.: oben auswählbar – Abspielen + Details wie im Web
+            if let it = item {
+                HStack(spacing: 16) {
+                    Button { play(it) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "play.fill").font(.system(size: 22))
+                            Text(store.playLabel(it)).font(.tv(24, .medium))
+                        }
+                        .foregroundColor(.black).padding(.horizontal, 32).frame(height: 62)
+                        .background(Capsule().fill(Color.white))
+                    }
+                    .buttonStyle(NeuPillStyle()).focused(focus, equals: "hero|play")
+                    Button { details(it) } label: { NeuHeroDetailsLabel() }
+                        .buttonStyle(NeuPillStyle()).focused(focus, equals: "hero|info")
+                }
+                .padding(.vertical, 8)
+                .focusSection()
+            }
+        }
+    }
+
+    // Owner 21.12.: Text geht genauso weich weg, wie er kommt (Überblendung statt hartem Wechsel)
+    private var text: some View {
         ZStack(alignment: .bottomLeading) {
             if let it = item {
                 VStack(alignment: .leading, spacing: 18) {
@@ -274,8 +303,19 @@ struct NeuHeroInfo: View {
                 .transition(.opacity)
             }
         }
-        .padding(.bottom, 24)
         .animation(.easeInOut(duration: 0.4), value: item?.key)
+    }
+}
+
+struct NeuHeroDetailsLabel: View {
+    @Environment(\.isFocused) private var focused
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "info.circle").font(.system(size: 22))
+            Text("Details").font(.tv(24, .medium))
+        }
+        .foregroundColor(focused ? .black : .white).padding(.horizontal, 32).frame(height: 62)
+        .background(Capsule().fill(focused ? Color.white : FF.surface.opacity(0.85)))
     }
 }
 
