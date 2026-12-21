@@ -1,0 +1,38 @@
+name: FF24 Neu Apple TV (private Test-App) bauen
+on:
+  workflow_dispatch:
+  push:
+    paths: ['neu-tv/**', 'Shared/**', '.github/workflows/neu-tv.yml']
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Bauen (Gerät)
+        working-directory: neu-tv
+        run: |
+          brew install xcodegen && xcodegen generate
+          xcodebuild -project FF24NeuTV.xcodeproj -scheme FF24NeuTV -sdk appletvos -configuration Release \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log | grep -E 'error:|BUILD' ; test ${PIPESTATUS[0]} -eq 0
+          mkdir -p out/Payload && cp -r build/Build/Products/Release-appletvos/FF24NeuTV.app out/Payload/
+          (cd out && zip -qr FF24-Neu-AppleTV.ipa Payload && rm -rf Payload)
+      - name: Simulator-Fotos
+        working-directory: neu-tv
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          xcodebuild -project FF24NeuTV.xcodeproj -scheme FF24NeuTV -sdk appletvsimulator -configuration Release \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|BUILD'
+          ./shots.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FF24-Neu-AppleTV
+          path: |
+            neu-tv/out/*.ipa
+            neu-tv/build.log
+            neu-tv/shots/*.png
+          if-no-files-found: ignore

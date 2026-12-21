@@ -148,7 +148,9 @@ struct FF24App: App {
             .preferredColorScheme(.dark)
             .onChange(of: phase) { p in if p == .active { Task { await store.refreshMe() } } }
             .task { await DebugScreen.apply(store: store, router: router) }
+            #if !FF24NEU
             .modifier(UpdateCheck())
+            #endif
         }
     }
 }
@@ -201,7 +203,14 @@ struct Root: View {
     @EnvironmentObject var router: Router
 
     var body: some View {
-        #if os(tvOS)
+        #if os(tvOS) && FF24NEU
+        // 2026-12-21: private Test-App „FF24 Neu“ (neu-tv/) – Oberfläche wie filmfrei24.com/neu/
+        stack { NeuTVRoot() }
+        .background(FF.bg.ignoresSafeArea())
+        .overlay(SnowOverlay())
+        .fullScreenCover(item: $router.play) { PlayerView(req: $0) }
+        .toast($router.toast)
+        #elseif os(tvOS)
         // Fernseher: Reiter oben (tvOS-Standard), Detailseiten legen sich darüber
         // 2026-10-20: eigene Fernseh-Oberfläche (Prime-Aufbau im FF24-Design) statt System-Reitern
         stack {
@@ -277,7 +286,11 @@ struct Root: View {
                 .navigationDestination(for: Route.self) { r in
                     Group {
                         switch r {
+                        #if FF24NEU
+                        case .title(let k): NeuDetail(key: k)
+                        #else
                         case .title(let k): DetailView(key: k)
+                        #endif
                         case .list(let kind, let g, let s): ListView(kind: kind, g: g, s: s)
                         case .cont: ContinueView()
                         case .settings: SettingsView()

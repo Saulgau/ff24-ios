@@ -1,0 +1,45 @@
+# FF24 Neu für Apple TV (2026-12-21): private Test-App, Oberfläche wie filmfrei24.com/neu/ nativ (tvOS kann keine Webseiten).
+# Gemeinsamer Code aus ../Shared, Schalter FF24NEU tauscht Startseite/Detailseite gegen neu-tv/Sources. Nicht über /ipa-tv veröffentlicht.
+name: FF24NeuTV
+options:
+  bundleIdPrefix: com.filmfrei24
+  deploymentTarget:
+    tvOS: "17.0"
+  developmentLanguage: de
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.9"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FF24NEU"
+targets:
+  FF24NeuTV:
+    type: application
+    platform: tvOS
+    sources:
+      - path: ../Shared
+      - path: Sources
+      - path: ../Resources/Fonts
+        buildPhase: resources
+      - path: ../Resources/tvOS.xcassets
+      - path: ../Resources/de.lproj
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: FF24 Neu
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: de
+        CFBundleLocalizations: [de]
+        UIAppFonts: [Inter-Regular.ttf, Inter-Medium.ttf, Inter-SemiBold.ttf, Inter-Bold.ttf, Inter-ExtraBold.ttf, Inter-Black.ttf]
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: LaunchBg
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.filmfrei24.neutv
+        TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"

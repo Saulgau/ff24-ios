@@ -1,0 +1,506 @@
+#if os(tvOS)
+// FF24 Neu für Apple TV (2026-12-21, Owner): neue Oberfläche wie filmfrei24.com/neu/ (Nuvio-Look) nativ nachgebaut,
+// weil tvOS keine Webseiten anzeigen kann. Reihen kommen aus demselben Addon wie /neu/ (filmfrei24.com/addon),
+// Daten/Player/Konto aus dem gemeinsamen Code (Store, PlayerView). Größen in Fernseh-Punkten (1920 × 1080).
+import SwiftUI
+
+enum NeuL {
+    static let rail: CGFloat = 110        // Leiste links (zu)
+    static let railOpen: CGFloat = 320    // Leiste links (auf)
+    static let left: CGFloat = 170        // Inhalt beginnt hier (wie /neu/)
+    static let posterW: CGFloat = 180
+    static let posterH: CGFloat = 270
+    static let wideW: CGFloat = 480       // aufgeklappte Karte 16:9
+}
+
+// MARK: - Seiten + Leiste
+
+struct NeuTVRoot: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @FocusState private var railFocus: String?
+
+    static let pages: [(id: String, label: String, icon: String)] = [
+        ("home", "Startseite", "house"), ("suche", "Suchen", "magnifyingglass"), ("filme", "Filme", "film"),
+        ("serien", "Serien", "tv"), ("merkliste", "Merkliste", "tray.full"), ("wuensche", "Wünsche", "star"),
+        ("konto", "Konto", "person"), ("einstellungen", "Einstellungen", "gearshape.fill")
+    ]
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            page.padding(.leading, NeuL.rail)
+            rail
+        }
+        .background(FF.bg.ignoresSafeArea())
+    }
+
+    @ViewBuilder private var page: some View {
+        switch router.tab {
+        case "filme": NeuHome(page: "filme")
+        case "serien": NeuHome(page: "serien")
+        case "merkliste": NeuHome(page: "merkliste")
+        case "suche": SearchView().padding(.top, 40)
+        case "wuensche": WishesView().padding(.top, 40)
+        case "einstellungen": SettingsView().padding(.top, 40)
+        case "konto": AccountView().padding(.top, 40)
+        default: NeuHome(page: "home")
+        }
+    }
+
+    private var open: Bool { railFocus != nil }
+
+    private var rail: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Spacer(minLength: 120)
+            ForEach(Self.pages, id: \.id) { p in
+                Button { router.switchTab(p.id) } label: {
+                    NeuRailItem(icon: p.icon, label: p.label, active: router.tab == p.id || (router.tab.isEmpty && p.id == "home"), open: open)
+                }
+                .buttonStyle(NeuPlainStyle())
+                .focused($railFocus, equals: p.id)
+            }
+            Spacer()
+        }
+        .padding(.leading, 26)
+        .frame(width: open ? NeuL.railOpen : NeuL.rail, alignment: .leading)
+        .frame(maxHeight: .infinity)
+        .background(
+            LinearGradient(colors: [FF.bg.opacity(open ? 1 : 0.85), FF.bg.opacity(open ? 0.97 : 0)], startPoint: .leading, endPoint: .trailing)
+                .ignoresSafeArea()
+        )
+        .focusSection()
+        .animation(.easeOut(duration: 0.2), value: open)
+    }
+}
+
+struct NeuRailItem: View {
+    let icon, label: String
+    let active, open: Bool
+    @Environment(\.isFocused) private var focused
+    var body: some View {
+        HStack(spacing: 22) {
+            Image(systemName: icon).font(.system(size: 30, weight: .regular)).frame(width: 44)
+                .foregroundColor(active ? FF.blue : (focused ? .white : FF.text2))
+            if open { Text(label).font(.tv(30, .medium)).foregroundColor(.white).lineLimit(1).fixedSize() }
+        }
+        .padding(.horizontal, open ? 30 : 12).frame(height: 84)
+        .background(Capsule().fill(focused ? Color(hex: 0x1E2A3A) : .clear))
+    }
+}
+
+/// Knopf ohne System-Fokuseffekt (der Look kommt aus den Views selbst).
+struct NeuPlainStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.85 : 1) }
+}
+
+// MARK: - Reihen aus dem Addon (gleiche Kataloge wie /neu/)
+
+struct NeuRowData: Identifiable { let id: String; let title: String; let items: [Item]; var top10 = false }
+
+enum NeuAddon {
+    static let base = "https://filmfrei24.com/addon"
+    static let home: [(String, String)] = [("movie", "ff24-top10"), ("movie", "ff24-filme-neu"), ("series", "ff24-serien-neu"), ("movie", "ff24-filme-top"),
+        ("movie", "ff24-hg-action"), ("movie", "ff24-hg-abenteuer"), ("movie", "ff24-hg-komodie"), ("movie", "ff24-hg-thriller"), ("movie", "ff24-hg-drama"),
+        ("movie", "ff24-hg-science-fiction"), ("movie", "ff24-hg-familie"), ("movie", "ff24-hg-horror"), ("series", "ff24-serien-beliebt")]
+    static func catalogs(_ page: String, manifest: [J]) -> [(String, String, String)] {
+        let pick: (J) -> Bool = { c in
+            let id = c.s("id")
+            switch page {
+            case "filme": return id == "ff24-filme-neu2" || id == "ff24-filme-beliebt" || id.hasPrefix("ff24-fg-")
+            case "serien": return id == "ff24-serien-neu2" || id == "ff24-serien-beliebt2" || id.hasPrefix("ff24-sg-")
+            default: return home.contains { $0.1 == id }
+            }
+        }
+        return manifest.filter(pick).map { ($0.s("type"), $0.s("id"), $0.s("name")) }
+    }
+    static func load(_ page: String, store: Store) async -> [NeuRowData] {
+        let man = await API.getObj(base + "/manifest.json").a("catalogs")
+        let cats = catalogs(page, manifest: man)
+        var out = [NeuRowData?](repeating: nil, count: cats.count)
+        await withTaskGroup(of: (Int, [String]).self) { g in
+            for (i, c) in cats.enumerated() {
+                g.addTask {
+                    let o = await API.getObj(base + "/catalog/\(c.0)/\(c.1).json")
+                    return (i, o.a("metas").map { $0.s("id") })
+                }
+            }
+            for await (i, ids) in g {
+                let items = ids.compactMap { id -> Item? in
+                    if id.hasPrefix("ff24f:") { return store.web.by["f:" + id.dropFirst(6)] }
+                    if id.hasPrefix("ff24s:") { return store.web.by["s:" + id.dropFirst(6)] }
+                    return nil
+                }
+                if !items.isEmpty { out[i] = NeuRowData(id: cats[i].1, title: cats[i].2, items: items, top10: cats[i].1 == "ff24-top10") }
+            }
+        }
+        return out.compactMap { $0 }
+    }
+}
+
+// MARK: - Startseite / Filme / Serien / Merkliste
+
+struct NeuHome: View {
+    let page: String
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @State private var rows: [NeuRowData] = []
+    @State private var hero: Item?
+    @State private var heroTask: Task<Void, Never>?
+    @FocusState private var focus: String?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            TVBackdrop(item: hero, trailer: hero.flatMap { $0.isSeries ? nil : store.web.trailers[$0.id] }, delay: 2.0)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    NeuHeroInfo(item: hero).frame(height: 500, alignment: .bottomLeading).padding(.leading, NeuL.left - NeuL.rail)
+                    LazyVStack(alignment: .leading, spacing: 46) {
+                        ForEach(allRows) { r in
+                            NeuRow(row: r, focus: $focus, onFocus: setHero, open: { it in
+                                r.id == "cont" ? router.playItem(it) : router.open(it)
+                            })
+                        }
+                    }
+                    .padding(.top, 20).padding(.bottom, 120)
+                }
+            }
+            if allRows.isEmpty && store.web.isEmpty { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+        }
+        .ignoresSafeArea()
+        .task(id: page + (store.web.isEmpty ? "0" : "1")) {
+            guard !store.web.isEmpty else { return }
+            if page == "merkliste" { rows = []; hero = store.wlItems.first; return }
+            let r = await NeuAddon.load(page, store: store)
+            rows = r
+            if hero == nil { hero = r.first?.items.first }
+        }
+    }
+
+    private var allRows: [NeuRowData] {
+        var r: [NeuRowData] = []
+        if page == "merkliste" {
+            let wl = store.wlItems
+            if !wl.isEmpty { r.append(NeuRowData(id: "wl", title: "Merkliste", items: wl)) }
+            return r
+        }
+        if page == "home" {
+            let cont = store.contItems.prefix(20).map { $0.0 }
+            if !cont.isEmpty { r.append(NeuRowData(id: "cont", title: "Weiterschauen", items: Array(cont))) }
+        }
+        return r + rows
+    }
+
+    private func setHero(_ it: Item) {
+        heroTask?.cancel()
+        heroTask = Task { try? await Task.sleep(nanoseconds: 350_000_000); if !Task.isCancelled { hero = it } }
+    }
+}
+
+struct NeuHeroInfo: View {
+    let item: Item?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if let it = item {
+                NeuLogo(item: it, maxW: 520, maxH: 150, size: 64)
+                Text(neuMeta(it)).font(.tv(26)).foregroundColor(FF.text2).lineLimit(1)
+                if !it.desc.isEmpty {
+                    Text(it.desc).font(.tv(26)).foregroundColor(.white.opacity(0.92)).lineLimit(4).frame(maxWidth: 760, alignment: .leading)
+                }
+            }
+        }
+        .padding(.bottom, 24)
+        .animation(.easeOut(duration: 0.25), value: item?.key)
+    }
+}
+
+func neuMeta(_ it: Item) -> String {
+    var p: [String] = [it.isSeries ? "Serie" : "Film"]
+    if let g = it.genres.first { p[0] += " • " + g }
+    if !it.isSeries && it.min > 0 { p.append(it.min >= 60 ? "\(it.min / 60)h \(it.min % 60)m" : "\(it.min)m") }
+    if !it.year.isEmpty { p.append(it.isSeries && !it.endYear.isEmpty && it.endYear != it.year ? "\(it.year)–\(it.endYear)" : it.year) }
+    if it.rating > 0 { p.append("★ " + String(format: "%.1f", it.rating)) }
+    return p.joined(separator: "  •  ")
+}
+
+struct NeuRow: View {
+    let row: NeuRowData
+    var focus: FocusState<String?>.Binding
+    let onFocus: (Item) -> Void
+    let open: (Item) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(row.title).font(.tv(34, .medium)).foregroundColor(.white).padding(.leading, NeuL.left - NeuL.rail)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 22) {
+                    ForEach(Array(row.items.enumerated()), id: \.element.key) { i, it in
+                        NeuCard(item: it, rank: row.top10 ? i + 1 : nil, progress: row.id == "cont") { open(it) }
+                            .focused(focus, equals: row.id + "|" + it.key)
+                            .onChange(of: focus.wrappedValue == row.id + "|" + it.key) { f in if f { onFocus(it) } }
+                    }
+                }
+                .padding(.leading, NeuL.left - NeuL.rail).padding(.trailing, 80).padding(.vertical, 14)
+            }
+            .focusSection()
+        }
+    }
+}
+
+/// Hochformat-Poster; mit Fokus klappt die Karte nach kurzer Zeit zum 16:9-Bild mit Logo auf (wie /neu/).
+struct NeuCard: View {
+    let item: Item
+    var rank: Int? = nil
+    var progress = false
+    let action: () -> Void
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        Button(action: action) { NeuCardFace(item: item, rank: rank, pct: progress ? (store.last(item)?.pct ?? 0) : 0) }
+            .buttonStyle(NeuPlainStyle())
+    }
+}
+
+struct NeuCardFace: View {
+    let item: Item
+    let rank: Int?
+    let pct: Double
+    @Environment(\.isFocused) private var focused
+    @State private var wide = false
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if wide {
+                Img(url: item.card.isEmpty ? item.hero : item.card, fallback: item.poster)
+                LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+                NeuLogo(item: item, maxW: 220, maxH: 70, size: 26).padding(16)
+            } else {
+                Img(url: item.poster, fallback: item.card)
+            }
+            if item.soon > 0 { Text("BALD").font(.tv(18, .bold)).padding(.horizontal, 10).padding(.vertical, 4).background(FF.soon).cornerRadius(6).padding(12).frame(maxHeight: .infinity, alignment: .top) }
+            if pct > 0 { GeometryReader { g in Rectangle().fill(FF.blue).frame(width: g.size.width * min(1, pct / 100), height: 6) }.frame(height: 6) }
+        }
+        .frame(width: wide ? NeuL.wideW : NeuL.posterW, height: NeuL.posterH)
+        .background(FF.skel)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FF.blue, lineWidth: focused ? 4 : 0))
+        .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 18, y: 8)
+        .animation(.easeOut(duration: 0.25), value: wide)
+        .task(id: focused) {
+            if focused {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)   // wie /neu/: nach 2 s aufklappen
+                if !Task.isCancelled && focused { wide = true }
+            } else { wide = false }
+        }
+    }
+}
+
+// MARK: - Detailseite (Nuvio-Aufbau: Bild voll, Logo + Knöpfe unten links, darunter Staffeln/Folgen + Besetzung)
+
+struct NeuDetail: View {
+    let key: String
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @State private var seasons: [WebSeason] = []
+    @State private var season = 0
+    @FocusState private var focus: String?
+
+    var body: some View {
+        if let it = store.web.by[key] {
+            ZStack(alignment: .topLeading) {
+                ZStack {
+                    Img(url: it.hero.isEmpty ? it.card : it.hero, fallback: it.poster)
+                    LinearGradient(colors: [FF.bg, FF.bg.opacity(0.6), .clear], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(colors: [.clear, FF.bg.opacity(0.8), FF.bg], startPoint: .center, endPoint: .bottom)
+                }.ignoresSafeArea()
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        top(it).frame(minHeight: 1000, alignment: .bottomLeading)
+                        if it.isSeries { episodes(it).padding(.top, 50) }
+                        if !it.cast.isEmpty { cast(it).padding(.top, 50) }
+                        Spacer(minLength: 100)
+                    }
+                    .padding(.horizontal, 78)
+                }
+            }
+            .background(FF.bg.ignoresSafeArea())
+            .task(id: key) {
+                if it.isSeries {
+                    seasons = await store.seasons(it.id)
+                    if let ps = store.last(it)?.season, let i = seasons.firstIndex(where: { $0.n == ps }) { season = i }
+                }
+                focus = "play"
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private func top(_ it: Item) -> some View {
+        VStack(alignment: .leading, spacing: 26) {
+            NeuLogo(item: it, maxW: 720, maxH: 180, size: 72)
+            HStack(spacing: 16) {
+                Button { router.playItem(it) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: it.soon > 0 ? "clock" : "play.fill").font(.system(size: 30))
+                        Text(store.playLabel(it)).font(.tv(30, .medium))
+                    }
+                    .foregroundColor(.black).padding(.horizontal, 44).frame(height: 84)
+                    .background(Capsule().fill(Color.white))
+                }
+                .buttonStyle(NeuPillStyle()).focused($focus, equals: "play")
+                if !it.isSeries, let t = store.web.trailers[it.id] {
+                    Button { router.trailer(it, t) } label: { NeuRoundIcon(icon: "film") }.buttonStyle(NeuPillStyle()).focused($focus, equals: "trailer")
+                }
+                Button { Task { _ = await store.toggleWatchlist(it) } } label: { NeuRoundIcon(icon: store.inList(it) ? "checkmark" : "plus") }
+                    .buttonStyle(NeuPillStyle()).focused($focus, equals: "list")
+            }
+            .focusSection()
+            if !it.desc.isEmpty {
+                Text(it.desc).font(.tv(30)).foregroundColor(.white).lineLimit(5).frame(maxWidth: 1050, alignment: .leading)
+            }
+            Text(detailMeta(it)).font(.tv(28)).foregroundColor(FF.text2)
+        }
+        .padding(.bottom, 40)
+    }
+
+    private func detailMeta(_ it: Item) -> String {
+        var p: [String] = [it.genres.prefix(3).joined(separator: " • ")]
+        p.append(it.isSeries && !it.endYear.isEmpty && it.endYear != it.year ? "\(it.year)–\(it.endYear)" : it.year)
+        if !it.isSeries && it.min > 0 { p.append(it.min >= 60 ? "\(it.min / 60)h \(it.min % 60)m" : "\(it.min)m") }
+        if it.rating > 0 { p.append("★ " + String(format: "%.1f", it.rating)) }
+        if !it.fsk.isEmpty { p.append("FSK \(it.fsk)") }
+        return p.filter { !$0.isEmpty }.joined(separator: "   •   ")
+    }
+
+    @ViewBuilder private func episodes(_ it: Item) -> some View {
+        VStack(alignment: .leading, spacing: 30) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 18) {
+                    ForEach(Array(seasons.enumerated()), id: \.element.n) { i, s in
+                        Button { season = i } label: { NeuSeasonPill(label: "Staffel \(s.n)", on: i == season) }
+                            .buttonStyle(NeuPillStyle()).focused($focus, equals: "s\(s.n)")
+                            .onChange(of: focus == "s\(s.n)") { f in if f { season = i } }
+                    }
+                }.padding(.vertical, 12)
+            }
+            .focusSection()
+            if season < seasons.count {
+                let s = seasons[season]
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 24) {
+                        ForEach(s.episodes) { e in
+                            Button {
+                                guard e.ok else { router.toast = "Diese Folge ist noch nicht verfügbar."; return }
+                                let p = store.progress.values.first { $0.seriesId == it.id && $0.season == s.n && $0.episode == e.n }
+                                router.playEpisode(it.id, s.n, e.n, start: (p != nil && p!.pct < 95) ? p!.pos : 0)
+                            } label: { NeuEpisodeCard(ep: e) }
+                            .buttonStyle(NeuPlainStyle())
+                        }
+                    }.padding(.vertical, 14)
+                }
+                .focusSection()
+            }
+        }
+    }
+
+    @ViewBuilder private func cast(_ it: Item) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text("Besetzung").font(.tv(34, .medium)).foregroundColor(.white)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 50) {
+                    ForEach(it.cast.prefix(15), id: \.self) { n in
+                        VStack(spacing: 14) {
+                            Text(String(n.prefix(1))).font(.tv(56, .medium)).foregroundColor(.white)
+                                .frame(width: 160, height: 160).background(Circle().fill(FF.surface))
+                            Text(n).font(.tv(24)).foregroundColor(FF.text2).lineLimit(1).frame(width: 200)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Logo des Titels (links unten ausgerichtet), sonst Titel als Text.
+struct NeuLogo: View {
+    let item: Item
+    let maxW, maxH, size: CGFloat
+    @State private var failed = false
+    var body: some View {
+        Group {
+            if item.logo.isEmpty || failed {
+                Text(item.title).font(.tv(size, .bold)).foregroundColor(.white).lineLimit(2).shadow(color: .black.opacity(0.8), radius: 6)
+            } else {
+                AsyncImage(url: URL(string: item.logo)) { ph in
+                    switch ph {
+                    case .success(let img): img.resizable().aspectRatio(contentMode: .fit)
+                    case .failure: Color.clear.onAppear { failed = true }
+                    default: Color.clear
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: maxW, maxHeight: maxH, alignment: .bottomLeading)
+        .frame(height: maxH, alignment: .bottomLeading)
+    }
+}
+
+struct NeuEpisodeCard: View {
+    let ep: WebEpisode
+    @Environment(\.isFocused) private var focused
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Img(url: ep.thumb)
+            LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("FOLGE \(ep.n)").font(.tv(20, .medium)).tracking(1.5).foregroundColor(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 6).background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.55)))
+                Text(ep.title.isEmpty ? "Folge \(ep.n)" : ep.title).font(.tv(30, .medium)).foregroundColor(.white).lineLimit(1)
+                if !ep.desc.isEmpty { Text(ep.desc).font(.tv(23)).foregroundColor(.white.opacity(0.9)).lineLimit(3) }
+                HStack {
+                    if !ep.ok { Text("Noch nicht verfügbar").font(.tv(20)).foregroundColor(FF.soon) }
+                    Spacer()
+                    Text(ep.date).font(.tv(20)).foregroundColor(.white.opacity(0.75))
+                }
+            }.padding(24)
+        }
+        .frame(width: 512, height: 330)
+        .background(FF.skel)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white, lineWidth: focused ? 4 : 0))
+        .scaleEffect(focused ? 1.03 : 1).animation(.easeOut(duration: 0.15), value: focused)
+        .opacity(ep.ok ? 1 : 0.55)
+    }
+}
+
+struct NeuRoundIcon: View {
+    let icon: String
+    @Environment(\.isFocused) private var focused
+    var body: some View {
+        Image(systemName: icon).font(.system(size: 32, weight: .medium)).foregroundColor(focused ? .black : .white)
+            .frame(width: 84, height: 84).background(Circle().fill(focused ? Color.white : FF.surface))
+    }
+}
+
+struct NeuSeasonPill: View {
+    let label: String
+    let on: Bool
+    @Environment(\.isFocused) private var focused
+    var body: some View {
+        Text(label).font(.tv(30, .medium)).foregroundColor(focused ? .black : (on ? .white : FF.text2))
+            .padding(.horizontal, 34).frame(height: 70)
+            .background(Capsule().fill(focused ? Color.white : (on ? FF.btn : FF.surface.opacity(0.8))))
+    }
+}
+
+struct NeuPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { NeuPillBody(configuration: configuration) }
+}
+struct NeuPillBody: View {
+    let configuration: ButtonStyle.Configuration
+    @Environment(\.isFocused) private var focused
+    var body: some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 0.96 : (focused ? 1.06 : 1)).animation(.easeOut(duration: 0.15), value: focused)
+    }
+}
+#endif
