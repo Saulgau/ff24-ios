@@ -113,10 +113,10 @@ enum NeuAddon {
         }
         return manifest.filter(pick).map { ($0.s("type"), $0.s("id"), $0.s("name")) }
     }
-    static func load(_ page: String, store: Store) async -> [NeuRowData] {
+    @MainActor static func load(_ page: String, store: Store) async -> [NeuRowData] {
         let man = await API.getObj(base + "/manifest.json").a("catalogs")
         let cats = catalogs(page, manifest: man)
-        var out = [NeuRowData?](repeating: nil, count: cats.count)
+        var idLists = [[String]](repeating: [], count: cats.count)
         await withTaskGroup(of: (Int, [String]).self) { g in
             for (i, c) in cats.enumerated() {
                 g.addTask {
@@ -124,16 +124,17 @@ enum NeuAddon {
                     return (i, o.a("metas").map { $0.s("id") })
                 }
             }
-            for await (i, ids) in g {
-                let items = ids.compactMap { id -> Item? in
-                    if id.hasPrefix("ff24f:") { return store.web.by["f:" + id.dropFirst(6)] }
-                    if id.hasPrefix("ff24s:") { return store.web.by["s:" + id.dropFirst(6)] }
-                    return nil
-                }
-                if !items.isEmpty { out[i] = NeuRowData(id: cats[i].1, title: cats[i].2, items: items, top10: cats[i].1 == "ff24-top10") }
-            }
+            for await (i, ids) in g { idLists[i] = ids }
         }
-        return out.compactMap { $0 }
+        let by = store.web.by
+        return cats.indices.compactMap { i -> NeuRowData? in
+            let items = idLists[i].compactMap { id -> Item? in
+                if id.hasPrefix("ff24f:") { return by["f:" + id.dropFirst(6)] }
+                if id.hasPrefix("ff24s:") { return by["s:" + id.dropFirst(6)] }
+                return nil
+            }
+            return items.isEmpty ? nil : NeuRowData(id: cats[i].1, title: cats[i].2, items: items, top10: cats[i].1 == "ff24-top10")
+        }
     }
 }
 
@@ -255,7 +256,7 @@ struct NeuCard: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
-        Button(action: action) { NeuCardFace(item: item, rank: rank, pct: progress ? (store.last(item)?.pct ?? 0) : 0) }
+        Button(action: action) { NeuCardFace(item: item, rank: rank, pct: progress ? Double(store.last(item)?.pct ?? 0) : 0) }
             .buttonStyle(NeuPlainStyle())
     }
 }
