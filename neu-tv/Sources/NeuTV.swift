@@ -29,6 +29,9 @@ struct NeuTVRoot: View {
     var body: some View {
         ZStack(alignment: .leading) {
             page.padding(.leading, NeuL.rail)
+            // Leiste offen: Seite abdunkeln wie /neu/ (sonst scheinen Logo/Text halb durch)
+            Color.black.opacity(open ? 0.72 : 0).ignoresSafeArea().allowsHitTesting(false)
+                .animation(.easeOut(duration: 0.2), value: open)
             rail
         }
         .background(FF.bg.ignoresSafeArea())
@@ -39,10 +42,10 @@ struct NeuTVRoot: View {
         case "filme": NeuHome(page: "filme")
         case "serien": NeuHome(page: "serien")
         case "merkliste": NeuHome(page: "merkliste")
-        case "suche": SearchView().padding(.top, 40)
-        case "wuensche": WishesView().padding(.top, 40)
-        case "einstellungen": SettingsView().padding(.top, 40)
-        case "konto": AccountView().padding(.top, 40)
+        case "suche": NeuSearch()
+        case "wuensche": NeuWishes()
+        case "einstellungen": NeuSettings()
+        case "konto": NeuAccount()
         default: NeuHome(page: "home")
         }
     }
@@ -65,8 +68,10 @@ struct NeuTVRoot: View {
         .frame(width: open ? NeuL.railOpen : NeuL.rail, alignment: .leading)
         .frame(maxHeight: .infinity)
         .background(
-            LinearGradient(colors: [FF.bg.opacity(open ? 1 : 0.85), FF.bg.opacity(open ? 0.97 : 0)], startPoint: .leading, endPoint: .trailing)
-                .ignoresSafeArea()
+            Group {
+                if open { Color(hex: 0x0B1118) } else { LinearGradient(colors: [FF.bg.opacity(0.85), FF.bg.opacity(0)], startPoint: .leading, endPoint: .trailing) }
+            }
+            .ignoresSafeArea()
         )
         .focusSection()
         .animation(.easeOut(duration: 0.2), value: open)
