@@ -26,6 +26,8 @@ struct NeuSearch: View {
     @EnvironmentObject var router: Router
     @State private var q = ""
     @State private var genre: String?
+    @FocusState private var first: String?
+    @Environment(\.neuFocusTick) private var tick
 
     private var genres: [String] {
         var c: [String: Int] = [:]
@@ -47,6 +49,7 @@ struct NeuSearch: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(300), spacing: 22), count: 5), alignment: .leading, spacing: 22) {
                     ForEach(genres, id: \.self) { g in
                         Button { genre = g } label: { NeuChip(label: g) }.buttonStyle(NeuPillStyle())
+                            .focused($first, equals: g)
                     }
                 }
             } else {
@@ -60,6 +63,7 @@ struct NeuSearch: View {
                 }
             }
         }
+        .onChange(of: tick) { _ in first = genres.first }
     }
 }
 
@@ -95,7 +99,7 @@ struct NeuPoster: View {
             .frame(width: NeuL.posterW, height: NeuL.posterH)
             .background(FF.skel)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FF.blue, lineWidth: focused ? 4 : 0))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(FF.blue, lineWidth: focused ? 4 : 0).padding(-7))
             .scaleEffect(focused ? 1.05 : 1).animation(.easeOut(duration: 0.15), value: focused)
     }
 }
@@ -124,10 +128,8 @@ struct NeuAccount: View {
                     Button { Task { await store.logout() } } label: { NeuChip(label: "Abmelden") }.buttonStyle(NeuPillStyle())
                 }
             } else {
-                Text("Melde dich an, damit Weiterschauen, Merkliste und Wünsche auf allen Geräten gleich sind.")
-                    .font(.tv(30)).foregroundColor(FF.text2).frame(maxWidth: 1100, alignment: .leading)
-                TVQRLogin()
-                Button { router.path.append(Route.login(register: false)) } label: { NeuChip(label: "Mit E-Mail und Passwort", w: 460) }.buttonStyle(NeuPillStyle())
+                // Owner 21.12.: ohne Anmeldung nur der QR-Code
+                TVQRLogin().frame(maxWidth: .infinity)
             }
         }
     }
@@ -141,10 +143,13 @@ struct NeuSettings: View {
     @AppStorage("ff24.trailerAuto") private var trailerAuto = true
     @AppStorage("ff24.trailerSound") private var trailerSound = true
     @AppStorage("ff24.snow") private var snow = true
+    @FocusState private var first: Bool
+    @Environment(\.neuFocusTick) private var tick
     var body: some View {
         NeuPage(title: "Einstellungen") {
             NeuSection(title: "Wiedergabe") {
-                NeuToggleRow(title: "Trailer automatisch abspielen", sub: "Im Hintergrund der Startseite und Detailseite", on: $trailerAuto)
+                NeuToggleRow(title: "Trailer automatisch abspielen", sub: "In der aufgeklappten Karte auf der Startseite", on: $trailerAuto)
+                    .focused($first)
                 NeuToggleRow(title: "Trailer mit Ton", sub: "Sonst laufen Trailer stumm", on: $trailerSound)
             }
             NeuSection(title: "Darstellung") {
@@ -161,6 +166,7 @@ struct NeuSettings: View {
                 NeuRow2(title: "FilmFrei24 Neu (Testversion)", sub: "Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · basiert auf Nuvio (GPL-3.0)")
             }
         }
+        .onChange(of: tick) { _ in first = true }
     }
 }
 

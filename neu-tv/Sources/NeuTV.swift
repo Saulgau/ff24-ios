@@ -3,6 +3,13 @@
 // weil tvOS keine Webseiten anzeigen kann. Reihen kommen aus demselben Addon wie /neu/ (filmfrei24.com/addon),
 // Daten/Player/Konto aus dem gemeinsamen Code (Store, PlayerView). Größen in Fernseh-Punkten (1920 × 1080).
 import SwiftUI
+import AVKit
+
+private struct NeuFocusTickKey: EnvironmentKey { static let defaultValue = 0 }
+extension EnvironmentValues {
+    /// Zählt hoch, wenn in der Leiste eine Seite gewählt wurde → Seite holt sich den Fokus (Leiste geht nach links weg).
+    var neuFocusTick: Int { get { self[NeuFocusTickKey.self] } set { self[NeuFocusTickKey.self] = newValue } }
+}
 
 enum NeuL {
     static let rail: CGFloat = 110        // Leiste links (zu)
@@ -19,6 +26,7 @@ struct NeuTVRoot: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @FocusState private var railFocus: String?
+    @State private var tick = 0
 
     static let pages: [(id: String, label: String, icon: String)] = [
         ("home", "Startseite", "house"), ("suche", "Suchen", "magnifyingglass"), ("filme", "Filme", "film"),
@@ -28,7 +36,7 @@ struct NeuTVRoot: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            page.padding(.leading, NeuL.rail)
+            page.padding(.leading, NeuL.rail).environment(\.neuFocusTick, tick)
             // Leiste offen: Seite abdunkeln wie /neu/ (sonst scheinen Logo/Text halb durch)
             Color.black.opacity(open ? 0.72 : 0).ignoresSafeArea().allowsHitTesting(false)
                 .animation(.easeOut(duration: 0.2), value: open)
@@ -56,7 +64,7 @@ struct NeuTVRoot: View {
         VStack(alignment: .leading, spacing: 18) {
             Spacer(minLength: 120)
             ForEach(Self.pages, id: \.id) { p in
-                Button { router.switchTab(p.id) } label: {
+                Button { router.switchTab(p.id); tick += 1 } label: {
                     NeuRailItem(icon: p.icon, label: p.label, active: router.tab == p.id || (router.tab.isEmpty && p.id == "home"), open: open)
                 }
                 .buttonStyle(NeuPlainStyle())
@@ -74,7 +82,7 @@ struct NeuTVRoot: View {
             .ignoresSafeArea()
         )
         .focusSection()
-        .animation(.easeOut(duration: 0.2), value: open)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: open)
     }
 }
 
@@ -86,10 +94,11 @@ struct NeuRailItem: View {
         HStack(spacing: 22) {
             Image(systemName: icon).font(.system(size: 30, weight: .regular)).frame(width: 44)
                 .foregroundColor(active ? FF.blue : (focused ? .white : FF.text2))
-            if open { Text(label).font(.tv(30, .medium)).foregroundColor(.white).lineLimit(1).fixedSize() }
+            if open { Text(label).font(.tv(30, .medium)).foregroundColor(.white).lineLimit(1).fixedSize()
+                .transition(.move(edge: .leading).combined(with: .opacity)) }
         }
         .padding(.horizontal, open ? 30 : 12).frame(height: 84)
-        .background(Capsule().fill(focused ? Color(hex: 0x1E2A3A) : .clear))
+        .background(Capsule().fill(focused ? Color.white.opacity(0.14) : .clear))
     }
 }
 
@@ -153,10 +162,11 @@ struct NeuHome: View {
     @State private var hero: Item?
     @State private var heroTask: Task<Void, Never>?
     @FocusState private var focus: String?
+    @Environment(\.neuFocusTick) private var tick
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            TVBackdrop(item: hero, trailer: hero.flatMap { $0.isSeries ? nil : store.web.trailers[$0.id] }, delay: 2.0)
+            TVBackdrop(item: hero, trailer: nil)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     NeuHeroInfo(item: hero).frame(height: 500, alignment: .bottomLeading).padding(.leading, NeuL.left - NeuL.rail)
@@ -174,6 +184,9 @@ struct NeuHome: View {
         }
         .ignoresSafeArea()
         .defaultFocus($focus, allRows.first.flatMap { r in r.items.first.map { r.id + "|" + $0.key } })
+        .onChange(of: tick) { _ in
+            if let r = allRows.first, let it = r.items.first { focus = r.id + "|" + it.key }
+        }
         .task(id: page + (store.web.isEmpty ? "0" : "1")) {
             guard !store.web.isEmpty else { return }
             if page == "merkliste" { rows = []; hero = store.wlItems.first; return }
@@ -277,12 +290,18 @@ struct NeuCardFace: View {
     let rank: Int?
     let pct: Double
     @Environment(\.isFocused) private var focused
+    @EnvironmentObject var store: Store
     @State private var wide = false
+    @State private var player: AVPlayer?
+    @State private var showVideo = false
+    @AppStorage("ff24.trailerAuto") private var auto = true
+    @AppStorage("ff24.trailerSound") private var sound = true
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             if wide {
                 Img(url: item.card.isEmpty ? item.hero : item.card, fallback: item.poster)
+                if showVideo, let p = player { TVVideoLayer(player: p).transition(.opacity) }
                 LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
                 NeuLogo(item: item, maxW: 220, maxH: 70, size: 26).padding(16)
             } else {
@@ -294,16 +313,30 @@ struct NeuCardFace: View {
         .frame(width: wide ? NeuL.wideW : NeuL.posterW, height: NeuL.posterH)
         .background(FF.skel)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(FF.blue, lineWidth: focused ? 4 : 0))
-        .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 18, y: 8)
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(FF.blue, lineWidth: focused ? 4 : 0).padding(-7))
         .animation(.easeOut(duration: 0.25), value: wide)
+        .animation(.easeOut(duration: 0.3), value: showVideo)
         .task(id: focused) {
-            if focused {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)   // wie /neu/: nach 2 s aufklappen
-                if !Task.isCancelled && focused { wide = true }
-            } else { wide = false }
+            stopTrailer()
+            guard focused else { wide = false; return }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)   // wie /neu/: nach 2 s aufklappen
+            guard !Task.isCancelled, focused else { return }
+            wide = true
+            // Trailer läuft in der kleinen aufgeklappten Karte (nicht im großen Bild oben)
+            guard auto, !item.isSeries, let t = store.web.trailers[item.id], let u = URL(string: t) else { return }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled, focused else { return }
+            let p = AVPlayer(url: u); p.isMuted = !sound; player = p; p.play()
+            for _ in 0..<30 {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                if Task.isCancelled { stopTrailer(); return }
+                if p.currentTime().seconds > 0.3 { showVideo = true; break }
+            }
         }
+        .onDisappear { stopTrailer() }
     }
+
+    private func stopTrailer() { player?.pause(); player = nil; showVideo = false }
 }
 
 // MARK: - Detailseite (Nuvio-Aufbau: Bild voll, Logo + Knöpfe unten links, darunter Staffeln/Folgen + Besetzung)
@@ -479,7 +512,7 @@ struct NeuEpisodeCard: View {
         .frame(width: 512, height: 330)
         .background(FF.skel)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white, lineWidth: focused ? 4 : 0))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white, lineWidth: focused ? 4 : 0).padding(-7))
         .scaleEffect(focused ? 1.03 : 1).animation(.easeOut(duration: 0.15), value: focused)
         .opacity(ep.ok ? 1 : 0.55)
     }

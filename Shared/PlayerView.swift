@@ -38,7 +38,11 @@ struct PlayerView: View {
                                 .padding(.bottom, m.visible ? L.cueUp : L.edge)
                         }.frame(maxWidth: .infinity).allowsHitTesting(false)
                     }
+                    #if os(tvOS) && FF24NEU
+                    NeuPlayerOverlay(m: m, onReport: { m.player?.pause(); report = true })
+                    #else
                     PlayerOverlay(m: m, L: L, onReport: { m.player?.pause(); report = true })
+                    #endif
                     if let e = m.error {
                         VStack(spacing: 16) {
                             Text("Wiedergabe nicht möglich").font(pf(L.tv ? 36 : 22, .bold)).foregroundColor(.white)
