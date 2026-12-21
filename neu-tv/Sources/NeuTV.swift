@@ -168,12 +168,18 @@ struct NeuHome: View {
             if allRows.isEmpty && store.web.isEmpty { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .ignoresSafeArea()
+        .defaultFocus($focus, allRows.first.flatMap { r in r.items.first.map { r.id + "|" + $0.key } })
         .task(id: page + (store.web.isEmpty ? "0" : "1")) {
             guard !store.web.isEmpty else { return }
             if page == "merkliste" { rows = []; hero = store.wlItems.first; return }
             let r = await NeuAddon.load(page, store: store)
             rows = r
             if hero == nil { hero = r.first?.items.first }
+            // Start mit Fokus auf der ersten Karte (nicht in der Leiste), wie /neu/
+            if focus == nil, let first = allRows.first, let it = first.items.first {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                focus = first.id + "|" + it.key
+            }
         }
     }
 
