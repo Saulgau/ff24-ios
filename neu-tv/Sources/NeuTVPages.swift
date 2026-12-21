@@ -8,11 +8,11 @@ struct NeuPage<C: View>: View {
     @ViewBuilder let content: () -> C
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 34) {
-                Text(title).font(.tv(52, .bold)).foregroundColor(.white)
+            VStack(alignment: .leading, spacing: 28) {
+                Text(title).font(.tv(42, .bold)).foregroundColor(.white)
                 content()
             }
-            .padding(.leading, NeuL.left - NeuL.rail).padding(.trailing, 90).padding(.top, 70).padding(.bottom, 120)
+            .padding(.leading, NeuL.left - NeuL.rail).padding(.trailing, 90).padding(.top, 60).padding(.bottom, 120)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(FF.bg.ignoresSafeArea())
@@ -42,11 +42,11 @@ struct NeuSearch: View {
     var body: some View {
         NeuPage(title: genre ?? "Suchen") {
             TextField("Schauspieler, Titel oder Genre", text: $q)
-                .font(.tv(32)).frame(maxWidth: 1300)
+                .font(.tv(26)).frame(maxWidth: 1200)
                 .onChange(of: q) { _ in genre = nil }
             if q.isEmpty && genre == nil {
-                Text("Genres").font(.tv(34, .medium)).foregroundColor(.white)
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(300), spacing: 22), count: 5), alignment: .leading, spacing: 22) {
+                Text("Genres").font(.tv(28, .medium)).foregroundColor(.white)
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(260), spacing: 20), count: 5), alignment: .leading, spacing: 22) {
                     ForEach(genres, id: \.self) { g in
                         Button { genre = g } label: { NeuChip(label: g) }.buttonStyle(NeuPillStyle())
                             .focused($first, equals: g)
@@ -54,7 +54,7 @@ struct NeuSearch: View {
                 }
             } else {
                 if genre != nil {
-                    Button { genre = nil } label: { NeuChip(label: "‹  Alle Genres", w: 280) }.buttonStyle(NeuPillStyle())
+                    Button { genre = nil } label: { NeuChip(label: "‹  Alle Genres") }.buttonStyle(NeuPillStyle())
                 }
                 if results.isEmpty {
                     Text("Keine Treffer.").font(.tv(30)).foregroundColor(FF.text2)
@@ -64,16 +64,17 @@ struct NeuSearch: View {
             }
         }
         .onChange(of: tick) { _ in first = genres.first }
+        .task { try? await Task.sleep(nanoseconds: 250_000_000); if first == nil { first = genres.first } }
     }
 }
 
 struct NeuChip: View {
     let label: String
-    var w: CGFloat = 300
+    var w: CGFloat = 260
     @Environment(\.isFocused) private var focused
     var body: some View {
-        Text(label).font(.tv(28, .medium)).lineLimit(1).foregroundColor(focused ? .black : .white)
-            .frame(width: w, height: 96)
+        Text(label).font(.tv(23, .medium)).lineLimit(1).minimumScaleFactor(0.8).foregroundColor(focused ? .black : .white)
+            .frame(width: w, height: 70)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(focused ? Color.white : FF.surface))
     }
 }
@@ -109,6 +110,8 @@ struct NeuPoster: View {
 struct NeuAccount: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
+    @FocusState private var qr: Bool
+    @Environment(\.neuFocusTick) private var tick
     var body: some View {
         NeuPage(title: "Konto") {
             if let u = store.user {
@@ -122,16 +125,19 @@ struct NeuAccount: View {
                     }
                 }
                 HStack(spacing: 22) {
-                    Button { router.switchTab("merkliste") } label: { NeuChip(label: "Merkliste") }.buttonStyle(NeuPillStyle())
+                    Button { router.switchTab("merkliste") } label: { NeuChip(label: "Merkliste") }.buttonStyle(NeuPillStyle()).focused($qr)
                     Button { router.switchTab("wuensche") } label: { NeuChip(label: "Meine Wünsche") }.buttonStyle(NeuPillStyle())
                     Button { router.switchTab("einstellungen") } label: { NeuChip(label: "Einstellungen") }.buttonStyle(NeuPillStyle())
                     Button { Task { await store.logout() } } label: { NeuChip(label: "Abmelden") }.buttonStyle(NeuPillStyle())
                 }
             } else {
                 // Owner 21.12.: ohne Anmeldung nur der QR-Code
-                TVQRLogin().frame(maxWidth: .infinity)
+                // fokussierbar, damit die Leiste nach der Auswahl zugeht und den Code nicht verdeckt
+                TVQRLogin().frame(maxWidth: .infinity).focusable().focused($qr)
             }
         }
+        .onChange(of: tick) { _ in qr = true }
+        .task { try? await Task.sleep(nanoseconds: 250_000_000); qr = true }
     }
 }
 
@@ -167,6 +173,7 @@ struct NeuSettings: View {
             }
         }
         .onChange(of: tick) { _ in first = true }
+        .task { try? await Task.sleep(nanoseconds: 250_000_000); first = true }
     }
 }
 
@@ -175,10 +182,10 @@ struct NeuSection<C: View>: View {
     @ViewBuilder let content: () -> C
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.tv(28, .medium)).foregroundColor(FF.text2)
+            Text(title).font(.tv(23, .medium)).foregroundColor(FF.text2)
             VStack(alignment: .leading, spacing: 12) { content() }
         }
-        .frame(maxWidth: 1300, alignment: .leading)
+        .frame(maxWidth: 1200, alignment: .leading)
     }
 }
 
@@ -188,8 +195,8 @@ struct NeuToggleRow: View {
     var body: some View {
         Button { on.toggle() } label: {
             NeuRow2(title: title, sub: sub, trailing: AnyView(
-                Capsule().fill(on ? FF.blue : FF.btn2).frame(width: 84, height: 46)
-                    .overlay(Circle().fill(Color.white).frame(width: 38, height: 38).offset(x: on ? 19 : -19))
+                Capsule().fill(on ? FF.blue : FF.btn2).frame(width: 70, height: 38)
+                    .overlay(Circle().fill(Color.white).frame(width: 31, height: 31).offset(x: on ? 16 : -16))
                     .animation(.easeOut(duration: 0.15), value: on)))
         }
         .buttonStyle(NeuPlainStyle())
@@ -203,14 +210,14 @@ struct NeuRow2: View {
     var body: some View {
         HStack(spacing: 24) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.tv(30, .medium)).foregroundColor(focused ? .black : .white)
-                if !sub.isEmpty { Text(sub).font(.tv(23)).foregroundColor(focused ? .black.opacity(0.7) : FF.text2) }
+                Text(title).font(.tv(25, .medium)).foregroundColor(focused ? .black : .white)
+                if !sub.isEmpty { Text(sub).font(.tv(20)).foregroundColor(focused ? .black.opacity(0.7) : FF.text2) }
             }
             Spacer()
             if let t = trailing { t }
         }
-        .padding(.horizontal, 34).padding(.vertical, 22)
-        .frame(maxWidth: 1300, alignment: .leading)
+        .padding(.horizontal, 30).padding(.vertical, 16)
+        .frame(maxWidth: 1200, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(focused ? Color.white : FF.surface))
     }
 }

@@ -13,7 +13,7 @@ extension EnvironmentValues {
 
 enum NeuL {
     static let rail: CGFloat = 110        // Leiste links (zu)
-    static let railOpen: CGFloat = 320    // Leiste links (auf)
+    static let railOpen: CGFloat = 300    // Leiste links (auf)
     static let left: CGFloat = 170        // Inhalt beginnt hier (wie /neu/)
     static let posterW: CGFloat = 180
     static let posterH: CGFloat = 270
@@ -37,9 +37,11 @@ struct NeuTVRoot: View {
     var body: some View {
         ZStack(alignment: .leading) {
             page.padding(.leading, NeuL.rail).environment(\.neuFocusTick, tick)
-            // Leiste offen: Seite abdunkeln wie /neu/ (sonst scheinen Logo/Text halb durch)
-            Color.black.opacity(open ? 0.72 : 0).ignoresSafeArea().allowsHitTesting(false)
-                .animation(.easeOut(duration: 0.2), value: open)
+            // Leiste offen (Owner 21.12.): kein Kasten mehr, nur Verlauf von links wie Netflix – Seite bleibt rechts sichtbar
+            LinearGradient(stops: [.init(color: .black.opacity(0.94), location: 0), .init(color: .black.opacity(0.8), location: 0.22),
+                                   .init(color: .black.opacity(0), location: 0.55)], startPoint: .leading, endPoint: .trailing)
+                .ignoresSafeArea().allowsHitTesting(false)
+                .opacity(open ? 1 : 0).animation(.easeOut(duration: 0.2), value: open)
             rail
         }
         .background(FF.bg.ignoresSafeArea())
@@ -61,8 +63,8 @@ struct NeuTVRoot: View {
     private var open: Bool { railFocus != nil }
 
     private var rail: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Spacer(minLength: 120)
+        VStack(alignment: .leading, spacing: 8) {
+            Spacer()
             ForEach(Self.pages, id: \.id) { p in
                 Button { router.switchTab(p.id); tick += 1 } label: {
                     NeuRailItem(icon: p.icon, label: p.label, active: router.tab == p.id || (router.tab.isEmpty && p.id == "home"), open: open)
@@ -72,14 +74,12 @@ struct NeuTVRoot: View {
             }
             Spacer()
         }
-        .padding(.leading, 26)
+        .padding(.leading, 30)
         .frame(width: open ? NeuL.railOpen : NeuL.rail, alignment: .leading)
         .frame(maxHeight: .infinity)
         .background(
-            Group {
-                if open { Color(hex: 0x0B1118) } else { LinearGradient(colors: [FF.bg.opacity(0.85), FF.bg.opacity(0)], startPoint: .leading, endPoint: .trailing) }
-            }
-            .ignoresSafeArea()
+            LinearGradient(colors: [FF.bg.opacity(open ? 0 : 0.85), FF.bg.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .ignoresSafeArea()
         )
         .focusSection()
         .animation(.spring(response: 0.32, dampingFraction: 0.86), value: open)
@@ -91,14 +91,16 @@ struct NeuRailItem: View {
     let active, open: Bool
     @Environment(\.isFocused) private var focused
     var body: some View {
-        HStack(spacing: 22) {
-            Image(systemName: icon).font(.system(size: 30, weight: .regular)).frame(width: 44)
-                .foregroundColor(active ? FF.blue : (focused ? .white : FF.text2))
-            if open { Text(label).font(.tv(30, .medium)).foregroundColor(.white).lineLimit(1).fixedSize()
+        HStack(spacing: 18) {
+            Image(systemName: icon).font(.system(size: 24, weight: .medium)).frame(width: 34)
+                .foregroundColor(focused ? .black : (active ? FF.blue : FF.text2))
+            if open { Text(label).font(.tv(24, active ? .semibold : .medium)).foregroundColor(focused ? .black : (active ? .white : FF.text2))
+                .lineLimit(1).fixedSize()
                 .transition(.move(edge: .leading).combined(with: .opacity)) }
         }
-        .padding(.horizontal, open ? 30 : 12).frame(height: 84)
-        .background(Capsule().fill(focused ? Color.white.opacity(0.14) : .clear))
+        .padding(.horizontal, open ? 22 : 10).frame(height: 60)
+        .background(Capsule().fill(focused ? Color.white : .clear))
+        .scaleEffect(focused ? 1.04 : 1, anchor: .leading).animation(.easeOut(duration: 0.12), value: focused)
     }
 }
 
@@ -255,7 +257,7 @@ struct NeuRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(row.title).font(.tv(34, .medium)).foregroundColor(.white).padding(.leading, NeuL.left - NeuL.rail)
+            Text(row.title).font(.tv(30, .medium)).foregroundColor(.white).padding(.leading, NeuL.left - NeuL.rail)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 22) {
                     ForEach(Array(row.items.enumerated()), id: \.element.key) { i, it in
@@ -354,17 +356,17 @@ struct NeuDetail: View {
             ZStack(alignment: .topLeading) {
                 ZStack {
                     Img(url: it.hero.isEmpty ? it.card : it.hero, fallback: it.poster)
-                    LinearGradient(colors: [FF.bg, FF.bg.opacity(0.6), .clear], startPoint: .leading, endPoint: .trailing)
-                    LinearGradient(colors: [.clear, FF.bg.opacity(0.8), FF.bg], startPoint: .center, endPoint: .bottom)
+                    LinearGradient(colors: [FF.bg.opacity(0.92), FF.bg.opacity(0.55), FF.bg.opacity(0.25)], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(colors: [.clear, FF.bg.opacity(0.85)], startPoint: .center, endPoint: .bottom)
                 }.ignoresSafeArea()
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
-                        top(it).frame(minHeight: 1000, alignment: .bottomLeading)
-                        if it.isSeries { episodes(it).padding(.top, 50) }
-                        if !it.cast.isEmpty { cast(it).padding(.top, 50) }
+                        top(it).padding(.top, 60)
+                        if it.isSeries { episodes(it).padding(.top, 40) }
+                        if !it.cast.isEmpty { cast(it).padding(.top, 44) }
                         Spacer(minLength: 100)
                     }
-                    .padding(.horizontal, 78)
+                    .padding(.horizontal, 80)
                 }
             }
             .background(FF.bg.ignoresSafeArea())
@@ -380,32 +382,32 @@ struct NeuDetail: View {
         }
     }
 
+    /// Aufbau wie /neu/ am PC (Owner-Bild 21.12.): Logo oben links, Knöpfe, Text, Daten – Besetzung direkt darunter.
     @ViewBuilder private func top(_ it: Item) -> some View {
-        VStack(alignment: .leading, spacing: 26) {
-            NeuLogo(item: it, maxW: 720, maxH: 180, size: 72)
-            HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 22) {
+            NeuLogo(item: it, maxW: 400, maxH: 140, size: 54)
+            HStack(spacing: 14) {
                 Button { router.playItem(it) } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: it.soon > 0 ? "clock" : "play.fill").font(.system(size: 30))
-                        Text(store.playLabel(it)).font(.tv(30, .medium))
+                    HStack(spacing: 12) {
+                        Image(systemName: it.soon > 0 ? "clock" : "play.fill").font(.system(size: 24))
+                        Text(store.playLabel(it)).font(.tv(26, .medium))
                     }
-                    .foregroundColor(.black).padding(.horizontal, 44).frame(height: 84)
+                    .foregroundColor(.black).padding(.horizontal, 36).frame(height: 70)
                     .background(Capsule().fill(Color.white))
                 }
                 .buttonStyle(NeuPillStyle()).focused($focus, equals: "play")
-                if !it.isSeries, let t = store.web.trailers[it.id] {
-                    Button { router.trailer(it, t) } label: { NeuRoundIcon(icon: "film") }.buttonStyle(NeuPillStyle()).focused($focus, equals: "trailer")
-                }
                 Button { Task { _ = await store.toggleWatchlist(it) } } label: { NeuRoundIcon(icon: store.inList(it) ? "checkmark" : "plus") }
                     .buttonStyle(NeuPillStyle()).focused($focus, equals: "list")
+                if !it.isSeries, let t = store.web.trailers[it.id] {
+                    Button { router.trailer(it, t) } label: { NeuRoundIcon(icon: "play.rectangle.fill") }.buttonStyle(NeuPillStyle()).focused($focus, equals: "trailer")
+                }
             }
             .focusSection()
             if !it.desc.isEmpty {
-                Text(it.desc).font(.tv(30)).foregroundColor(.white).lineLimit(5).frame(maxWidth: 1050, alignment: .leading)
+                Text(it.desc).font(.tv(24)).foregroundColor(.white.opacity(0.92)).lineSpacing(4).lineLimit(5).frame(maxWidth: 1100, alignment: .leading)
             }
-            Text(detailMeta(it)).font(.tv(28)).foregroundColor(FF.text2)
+            Text(detailMeta(it)).font(.tv(23)).foregroundColor(FF.text2)
         }
-        .padding(.bottom, 40)
     }
 
     private func detailMeta(_ it: Item) -> String {
@@ -459,25 +461,18 @@ struct NeuCastRow: View {
 
     var body: some View {
         let list = people.isEmpty ? item.cast.prefix(15).map { (name: $0, role: "", img: "") } : Array(people.prefix(15))
-        VStack(alignment: .leading, spacing: 24) {
-            Text("Besetzung").font(.tv(34, .medium)).foregroundColor(.white)
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Schöpfer und Besetzung").font(.tv(30, .medium)).foregroundColor(.white)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 46) {
+                HStack(alignment: .top, spacing: 40) {
                     ForEach(Array(list.enumerated()), id: \.offset) { _, p in
-                        VStack(spacing: 12) {
-                            ZStack {
-                                Circle().fill(FF.surface)
-                                Text(String(p.name.prefix(1))).font(.tv(56, .medium)).foregroundColor(.white)
-                                if !p.img.isEmpty { Img(url: p.img).clipShape(Circle()) }
-                            }
-                            .frame(width: 170, height: 170)
-                            Text(p.name).font(.tv(24, .medium)).foregroundColor(.white).lineLimit(1).frame(width: 210)
-                            if !p.role.isEmpty { Text(p.role).font(.tv(21)).foregroundColor(FF.text2).lineLimit(1).frame(width: 210) }
-                        }
+                        // fokussierbar, damit man mit der Fernbedienung in die Reihe kommt und seitlich blättern kann
+                        Button {} label: { NeuCastPerson(name: p.name, role: p.role, img: p.img) }.buttonStyle(NeuPlainStyle())
                     }
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 14).padding(.horizontal, 8)
             }
+            .focusSection()
         }
         .task(id: item.key) {
             guard let u = URL(string: "https://filmfrei24.com/api/cast_photos.php?k=" + (item.key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? item.key)),
@@ -489,6 +484,25 @@ struct NeuCastRow: View {
                 return (n, x["character"] as? String ?? "", x["img"] as? String ?? "")
             }
         }
+    }
+}
+
+struct NeuCastPerson: View {
+    let name, role, img: String
+    @Environment(\.isFocused) private var focused
+    var body: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                Circle().fill(FF.surface)
+                Text(String(name.prefix(1))).font(.tv(50, .medium)).foregroundColor(.white)
+                if !img.isEmpty { Img(url: img).clipShape(Circle()) }
+            }
+            .frame(width: 150, height: 150)
+            .overlay(Circle().stroke(Color.white, lineWidth: focused ? 4 : 0).padding(-6))
+            Text(name).font(.tv(22, .medium)).foregroundColor(.white).lineLimit(1).frame(width: 190)
+            if !role.isEmpty { Text(role).font(.tv(19)).foregroundColor(FF.text2).lineLimit(1).frame(width: 190) }
+        }
+        .scaleEffect(focused ? 1.06 : 1).animation(.easeOut(duration: 0.15), value: focused)
     }
 }
 
@@ -548,8 +562,8 @@ struct NeuRoundIcon: View {
     let icon: String
     @Environment(\.isFocused) private var focused
     var body: some View {
-        Image(systemName: icon).font(.system(size: 32, weight: .medium)).foregroundColor(focused ? .black : .white)
-            .frame(width: 84, height: 84).background(Circle().fill(focused ? Color.white : FF.surface))
+        Image(systemName: icon).font(.system(size: 26, weight: .medium)).foregroundColor(focused ? .black : .white)
+            .frame(width: 70, height: 70).background(Circle().fill(focused ? Color.white : FF.surface))
     }
 }
 
@@ -558,8 +572,8 @@ struct NeuSeasonPill: View {
     let on: Bool
     @Environment(\.isFocused) private var focused
     var body: some View {
-        Text(label).font(.tv(30, .medium)).foregroundColor(focused ? .black : (on ? .white : FF.text2))
-            .padding(.horizontal, 34).frame(height: 70)
+        Text(label).font(.tv(24, .medium)).foregroundColor(focused ? .black : (on ? .white : FF.text2))
+            .padding(.horizontal, 28).frame(height: 60)
             .background(Capsule().fill(focused ? Color.white : (on ? FF.btn : FF.surface.opacity(0.8))))
     }
 }
