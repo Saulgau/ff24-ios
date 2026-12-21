@@ -126,7 +126,6 @@ struct NeuAccount: View {
                 }
                 HStack(spacing: 22) {
                     Button { router.switchTab("merkliste") } label: { NeuChip(label: "Merkliste") }.buttonStyle(NeuPillStyle()).focused($qr)
-                    Button { router.switchTab("wuensche") } label: { NeuChip(label: "Meine Wünsche") }.buttonStyle(NeuPillStyle())
                     Button { router.switchTab("einstellungen") } label: { NeuChip(label: "Einstellungen") }.buttonStyle(NeuPillStyle())
                     Button { Task { await store.logout() } } label: { NeuChip(label: "Abmelden") }.buttonStyle(NeuPillStyle())
                 }

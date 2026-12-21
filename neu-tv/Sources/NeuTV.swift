@@ -30,7 +30,8 @@ struct NeuTVRoot: View {
 
     static let pages: [(id: String, label: String, icon: String)] = [
         ("home", "Startseite", "house"), ("suche", "Suchen", "magnifyingglass"), ("filme", "Filme", "film"),
-        ("serien", "Serien", "tv"), ("merkliste", "Merkliste", "tray.full"), ("wuensche", "Wünsche", "star"),
+        ("serien", "Serien", "tv"), ("merkliste", "Merkliste", "tray.full"), // Wünsche gibt es auf dem TV nicht (Owner 21.12.)
+       
         ("konto", "Konto", "person"), ("einstellungen", "Einstellungen", "gearshape.fill")
     ]
 
@@ -53,7 +54,6 @@ struct NeuTVRoot: View {
         case "serien": NeuHome(page: "serien")
         case "merkliste": NeuHome(page: "merkliste")
         case "suche": NeuSearch()
-        case "wuensche": NeuWishes()
         case "einstellungen": NeuSettings()
         case "konto": NeuAccount()
         default: NeuHome(page: "home")
