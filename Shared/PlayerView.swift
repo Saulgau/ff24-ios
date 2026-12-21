@@ -943,9 +943,11 @@ final class PlayerModel: NSObject, ObservableObject {
         guard !remoteSet else { return }
         remoteSet = true
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.player?.play() }; return .success }
-        c.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.player?.pause() }; return .success }
-        c.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.toggle() }; return .success }
+        // 2026-12-21 Owner „Play-Taste geht nicht immer“: auf dem Apple TV kommt die Taste der Fernbedienung zusätzlich als
+        // Fernsteuer-Befehl an → doppelt umgeschaltet = nichts passiert. Kurz nach einem Tastendruck daher ignorieren.
+        c.playCommand.addTarget { [weak self] _ in Task { @MainActor in if self?.keyEcho == false { self?.player?.play() } }; return .success }
+        c.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in if self?.keyEcho == false { self?.player?.pause() } }; return .success }
+        c.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor in if self?.keyEcho == false { self?.toggle() } }; return .success }
         c.skipForwardCommand.preferredIntervals = [10]; c.skipBackwardCommand.preferredIntervals = [10]
         c.skipForwardCommand.addTarget { [weak self] _ in Task { @MainActor in self?.seekBy(10) }; return .success }
         c.skipBackwardCommand.addTarget { [weak self] _ in Task { @MainActor in self?.seekBy(-10) }; return .success }
@@ -1057,6 +1059,8 @@ final class PlayerModel: NSObject, ObservableObject {
 
     // ── Bedienung ──
     func touched() { keyMode = false; lastInput = Date() }
+    private var lastKeyToggle = Date.distantPast
+    var keyEcho: Bool { Date().timeIntervalSince(lastKeyToggle) < 0.6 }
     private func touchedKey(_ k: Bool) { keyMode = k; lastInput = Date(); pausedLong = false }
     private func show(_ f: PF? = nil) { visible = true; pausedLong = false; if let f { focus = f }; lastInput = Date() }
 
@@ -1242,7 +1246,14 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         let step: Double = repeatCount > 16 ? 60 : (repeatCount > 4 ? 30 : RemoteCfg.num("player.seekSeconds", 10))
         switch k {
-        case .playPause: toggle(); show()
+        case .playPause:
+            lastKeyToggle = Date(); toggle()
+            #if FF24NEU
+            // wie Netflix: Pause zeigt die Steuerung, Weiterspielen blendet sie sofort aus
+            if player?.timeControlStatus == .paused || player?.rate == 0 { show() } else { visible = false; pausedLong = false; lastInput = Date() }
+            #else
+            show()
+            #endif
         case .back:
             if scrub != nil { scrubTask?.cancel(); scrub = nil }
             else if visible { visible = false; if let o = overlay() { focus = o } }

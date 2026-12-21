@@ -448,19 +448,45 @@ struct NeuDetail: View {
         }
     }
 
-    @ViewBuilder private func cast(_ it: Item) -> some View {
+    @ViewBuilder private func cast(_ it: Item) -> some View { NeuCastRow(item: it) }
+}
+
+/// Besetzung mit Fotos (Owner 21.12.: Bilder fehlten). Fotos/Rollen von filmfrei24.com/api/cast_photos.php (TMDB, Server-Cache),
+/// bis dahin bzw. ohne Treffer die Namen aus dem Katalog mit Anfangsbuchstaben.
+struct NeuCastRow: View {
+    let item: Item
+    @State private var people: [(name: String, role: String, img: String)] = []
+
+    var body: some View {
+        let list = people.isEmpty ? item.cast.prefix(15).map { (name: $0, role: "", img: "") } : Array(people.prefix(15))
         VStack(alignment: .leading, spacing: 24) {
             Text("Besetzung").font(.tv(34, .medium)).foregroundColor(.white)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 50) {
-                    ForEach(it.cast.prefix(15), id: \.self) { n in
-                        VStack(spacing: 14) {
-                            Text(String(n.prefix(1))).font(.tv(56, .medium)).foregroundColor(.white)
-                                .frame(width: 160, height: 160).background(Circle().fill(FF.surface))
-                            Text(n).font(.tv(24)).foregroundColor(FF.text2).lineLimit(1).frame(width: 200)
+                HStack(alignment: .top, spacing: 46) {
+                    ForEach(Array(list.enumerated()), id: \.offset) { _, p in
+                        VStack(spacing: 12) {
+                            ZStack {
+                                Circle().fill(FF.surface)
+                                Text(String(p.name.prefix(1))).font(.tv(56, .medium)).foregroundColor(.white)
+                                if !p.img.isEmpty { Img(url: p.img).clipShape(Circle()) }
+                            }
+                            .frame(width: 170, height: 170)
+                            Text(p.name).font(.tv(24, .medium)).foregroundColor(.white).lineLimit(1).frame(width: 210)
+                            if !p.role.isEmpty { Text(p.role).font(.tv(21)).foregroundColor(FF.text2).lineLimit(1).frame(width: 210) }
                         }
                     }
                 }
+                .padding(.vertical, 6)
+            }
+        }
+        .task(id: item.key) {
+            guard let u = URL(string: "https://filmfrei24.com/api/cast_photos.php?k=" + (item.key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? item.key)),
+                  let (d, _) = try? await URLSession.shared.data(from: u),
+                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let a = o["cast"] as? [[String: Any]] else { return }
+            people = a.compactMap { x in
+                guard let n = x["name"] as? String, !n.isEmpty else { return nil }
+                return (n, x["character"] as? String ?? "", x["img"] as? String ?? "")
             }
         }
     }

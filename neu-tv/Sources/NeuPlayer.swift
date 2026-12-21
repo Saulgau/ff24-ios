@@ -1,7 +1,8 @@
 #if os(tvOS)
 // FF24 Neu Apple TV (2026-12-21, Owner „falscher Player“): Oberfläche wie der /neu/-Player (ff24PlayerScreen.js):
-// Logo oben links, runde dunkle Knöpfe oben rechts, großer runder Pause-Knopf in der Mitte,
+// oben links kein Logo (Owner 21.12.: wie Netflix nur kurz die Altersfreigabe), runde dunkle Knöpfe oben rechts, großer runder Pause-Knopf in der Mitte,
 // unten weiße Pillen (Intro überspringen / Nächste Folge) über der Zeile „0:00 ─── -1:23:45“.
+// Pause wie Netflix: erst Steuerung, nach Ruhe abgedunkelt mit Logo + Beschreibung unten links, jede Taste holt die Steuerung zurück.
 // Logik/Fernbedienung/Fokus-Kette bleiben im gemeinsamen PlayerModel.
 import SwiftUI
 
@@ -13,6 +14,7 @@ struct NeuPlayerOverlay: View {
 
     var body: some View {
         ZStack {
+            if m.pausedLong && !m.visible, let i = m.info { pauseInfo(i).transition(.opacity) }
             Group {
                 LinearGradient(stops: [.init(color: FF.bg.opacity(0.75), location: 0), .init(color: .clear, location: 0.22),
                                        .init(color: .clear, location: 0.62), .init(color: FF.bg.opacity(0.85), location: 1)],
@@ -25,21 +27,57 @@ struct NeuPlayerOverlay: View {
             .animation(.easeInOut(duration: 0.25), value: m.visible)
             if m.loading && m.error == nil { ProgressView().tint(.white).scaleEffect(2) }
             pills
+            if m.rating, let i = m.info, !i.fskR.isEmpty { rating(i).transition(.opacity) }
             if m.sheet != .none { PlayerSheet(m: m, L: PLayout(w: 1920, h: 1080)).transition(.opacity) }
         }
         .animation(.easeOut(duration: 0.2), value: m.sheet)
+        .animation(.easeInOut(duration: 0.5), value: m.pausedLong)
+        .animation(.easeInOut(duration: 0.5), value: m.rating)
+    }
+
+    /// Netflix-Pause: Bild abgedunkelt, unten links „Du siehst gerade“, Logo, bei Serien Folge, Beschreibung
+    private func pauseInfo(_ i: PlayInfo) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(stops: [.init(color: .black.opacity(0.85), location: 0), .init(color: .black.opacity(0.45), location: 0.6), .init(color: .black.opacity(0.25), location: 1)],
+                           startPoint: .leading, endPoint: .trailing).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Du siehst gerade").font(.tv(26, .medium)).foregroundColor(FF.text2).padding(.bottom, 18)
+                if !i.logo.isEmpty {
+                    Img(url: i.logo, mode: .fit, align: .bottomLeading).frame(width: 560, height: 180).padding(.bottom, 24)
+                } else {
+                    Text(i.title).font(.tv(60, .heavy)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.7).padding(.bottom, 16)
+                }
+                if i.type == "s", !i.sub.isEmpty { Text(i.sub).font(.tv(30, .semibold)).foregroundColor(.white).lineLimit(1).padding(.bottom, 12) }
+                if !i.desc.isEmpty {
+                    Text(i.desc).font(.tv(28)).foregroundColor(.white).lineLimit(4).lineSpacing(8).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: 900, alignment: .leading)
+            .padding(.leading, 110).padding(.bottom, 130)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).allowsHitTesting(false)
+    }
+
+    /// Altersfreigabe beim Start oben links wie Netflix: Strich + „FSK 16“ + Hinweise
+    private func rating(_ i: PlayInfo) -> some View {
+        VStack {
+            HStack(alignment: .center, spacing: 22) {
+                Rectangle().fill(FF.blue).frame(width: 5, height: i.fskD.isEmpty ? 56 : 90)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("FSK " + i.fskR).font(.tv(40, .semibold))
+                    if !i.fskD.isEmpty { Text(i.fskD).font(.tv(24)).foregroundColor(Color.white.opacity(0.85)).lineLimit(2).frame(maxWidth: 820, alignment: .leading) }
+                }
+                Spacer()
+            }
+            Spacer()
+        }
+        .foregroundColor(.white).shadow(color: .black.opacity(0.8), radius: 6)
+        .padding(.leading, 0).padding(.top, 120).allowsHitTesting(false)
     }
 
     private var top: some View {
         VStack {
             HStack(alignment: .top) {
-                if let i = m.info {
-                    if !i.logo.isEmpty {
-                        Img(url: i.logo, mode: .fit, align: .topLeading).frame(width: 420, height: 130)
-                    } else {
-                        Text(i.title).font(.tv(44, .bold)).foregroundColor(.white).lineLimit(1)
-                    }
-                }
                 Spacer()
                 HStack(spacing: 22) {
                     if m.showCcBtn { round(.cc) { Image(systemName: m.ccOn && m.hasCc ? "captions.bubble.fill" : "captions.bubble").font(.system(size: 30)) } }
