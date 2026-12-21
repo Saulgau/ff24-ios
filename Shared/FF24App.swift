@@ -31,7 +31,7 @@ final class Router: ObservableObject {
 
     /// Direktlinks vom Apple-TV-Startbildschirm (Top Shelf): filmfrei24://title/f:ID bzw. filmfrei24://play/f:ID
     func deep(_ u: URL) async {
-        guard u.scheme == "filmfrei24", let host = u.host, host == "title" || host == "play" else { return }
+        guard u.scheme == "filmfrei24" || u.scheme == "ff24neu", let host = u.host, host == "title" || host == "play" else { return }
         let key = u.lastPathComponent.removingPercentEncoding ?? u.lastPathComponent
         for _ in 0..<60 where Store.shared.web.by[key] == nil { try? await Task.sleep(nanoseconds: 250_000_000) }   // Katalog lädt noch
         guard let it = Store.shared.web.by[key] else { return }

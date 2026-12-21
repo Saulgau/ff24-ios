@@ -38,8 +38,34 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
           UIColorName: LaunchBg
+        CFBundleURLTypes:
+          - CFBundleURLName: com.filmfrei24.neutv.open
+            CFBundleURLSchemes: [ff24neu]
+    dependencies:
+      - target: FF24NeuTopShelf
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.filmfrei24.neutv
         TARGETED_DEVICE_FAMILY: "3"
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+
+  # Startbildschirm (Top Shelf): „Top 10 in Deutschland“ als 16:9-Bilder mit Logo, wie Netflix
+  FF24NeuTopShelf:
+    type: app-extension
+    platform: tvOS
+    sources:
+      - path: TopShelf
+    info:
+      path: TopShelf-Info.plist
+      properties:
+        CFBundleDisplayName: FF24 Neu
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.filmfrei24.neutv.topshelf
+        TARGETED_DEVICE_FAMILY: "3"
