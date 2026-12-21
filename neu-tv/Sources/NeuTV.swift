@@ -61,6 +61,7 @@ struct NeuTVRoot: View {
     }
 
     private var open: Bool { railFocus != nil }
+    private var activeId: String { router.tab.isEmpty || !Self.pages.contains { $0.id == router.tab } ? "home" : router.tab }
 
     private var rail: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -82,6 +83,10 @@ struct NeuTVRoot: View {
                 .ignoresSafeArea()
         )
         .focusSection()
+        // Owner 21.12.: kommt man wieder in die Leiste, steht der Fokus auf der Seite, auf der man gerade ist
+        .onChange(of: railFocus) { [old = railFocus] new in
+            if old == nil, let n = new, n != activeId { railFocus = activeId }
+        }
         .animation(.spring(response: 0.32, dampingFraction: 0.86), value: open)
     }
 }
@@ -98,6 +103,7 @@ struct NeuRailItem: View {
                 .lineLimit(1).fixedSize()
                 .transition(.move(edge: .leading).combined(with: .opacity)) }
         }
+        .animation(.easeInOut(duration: 0.25), value: open)
         .padding(.horizontal, open ? 22 : 10).frame(height: 60)
         .background(Capsule().fill(focused ? Color.white : .clear))
         .scaleEffect(focused ? 1.04 : 1, anchor: .leading).animation(.easeOut(duration: 0.12), value: focused)
@@ -169,9 +175,10 @@ struct NeuHome: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             TVBackdrop(item: hero, trailer: nil)
+            ScrollViewReader { sv in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    NeuHeroInfo(item: hero).frame(height: 500, alignment: .bottomLeading).padding(.leading, NeuL.left - NeuL.rail)
+                    NeuHeroInfo(item: hero).frame(height: 500, alignment: .bottomLeading).padding(.leading, NeuL.left - NeuL.rail).id("neuTop")
                     LazyVStack(alignment: .leading, spacing: 46) {
                         ForEach(allRows) { r in
                             NeuRow(row: r, focus: $focus, onFocus: setHero, open: { it in
@@ -181,6 +188,11 @@ struct NeuHome: View {
                     }
                     .padding(.top, 20).padding(.bottom, 120)
                 }
+            }
+            // Owner 21.12.: zurück in der ersten Reihe (Weiterschauen) → ganz nach oben, Logo + Text wieder komplett sichtbar
+            .onChange(of: focus.map { f in allRows.first.map { f.hasPrefix($0.id + "|") } ?? false } ?? false) { first in
+                if first { withAnimation(.easeInOut(duration: 0.35)) { sv.scrollTo("neuTop", anchor: .top) } }
+            }
             }
             if allRows.isEmpty && store.web.isEmpty { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
@@ -226,17 +238,22 @@ struct NeuHome: View {
 struct NeuHeroInfo: View {
     let item: Item?
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        // Owner 21.12.: Text geht genauso weich weg, wie er kommt (Überblendung statt hartem Wechsel)
+        ZStack(alignment: .bottomLeading) {
             if let it = item {
-                NeuLogo(item: it, maxW: 520, maxH: 150, size: 64)
-                Text(neuMeta(it)).font(.tv(26)).foregroundColor(FF.text2).lineLimit(1)
-                if !it.desc.isEmpty {
-                    Text(it.desc).font(.tv(26)).foregroundColor(.white.opacity(0.92)).lineLimit(4).frame(maxWidth: 760, alignment: .leading)
+                VStack(alignment: .leading, spacing: 18) {
+                    NeuLogo(item: it, maxW: 520, maxH: 150, size: 64)
+                    Text(neuMeta(it)).font(.tv(26)).foregroundColor(FF.text2).lineLimit(1)
+                    if !it.desc.isEmpty {
+                        Text(it.desc).font(.tv(26)).foregroundColor(.white.opacity(0.92)).lineLimit(4).frame(maxWidth: 760, alignment: .leading)
+                    }
                 }
+                .id(it.key)
+                .transition(.opacity)
             }
         }
         .padding(.bottom, 24)
-        .animation(.easeOut(duration: 0.25), value: item?.key)
+        .animation(.easeInOut(duration: 0.4), value: item?.key)
     }
 }
 

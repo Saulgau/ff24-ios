@@ -58,7 +58,7 @@ struct NeuPlayerOverlay: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).allowsHitTesting(false)
     }
 
-    /// Altersfreigabe beim Start oben links wie Netflix: Strich + „FSK 16“ + Hinweise
+    /// Altersfreigabe beim Start oben links wie Netflix: Strich + „FSK 16“ + Hinweise (Owner 21.12.: ganz oben in der Ecke)
     private func rating(_ i: PlayInfo) -> some View {
         VStack {
             HStack(alignment: .center, spacing: 22) {
@@ -72,7 +72,7 @@ struct NeuPlayerOverlay: View {
             Spacer()
         }
         .foregroundColor(.white).shadow(color: .black.opacity(0.8), radius: 6)
-        .padding(.leading, 0).padding(.top, 120).allowsHitTesting(false)
+        .padding(.leading, 0).padding(.top, 0).allowsHitTesting(false)
     }
 
     private var top: some View {
