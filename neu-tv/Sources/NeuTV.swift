@@ -135,6 +135,16 @@ enum NeuAddon {
         }
         return manifest.filter(pick).map { ($0.s("type"), $0.s("id"), $0.s("name")) }
     }
+    @MainActor static func heroes(_ page: String, store: Store) async -> [Item] {
+        let type = page == "filme" ? "movie" : page == "serien" ? "series" : "mixed"
+        let ids = await API.getObj(base + "/catalog/\(type)/ff24-hero.json").a("metas").map { $0.s("id") }
+        let by = store.web.by
+        return ids.compactMap { id -> Item? in
+            if id.hasPrefix("ff24f:") { return by["f:" + id.dropFirst(6)] }
+            if id.hasPrefix("ff24s:") { return by["s:" + id.dropFirst(6)] }
+            return nil
+        }.filter { $0.soon == 0 }
+    }
     @MainActor static func load(_ page: String, store: Store) async -> [NeuRowData] {
         let man = await API.getObj(base + "/manifest.json").a("catalogs")
         let cats = catalogs(page, manifest: man)
@@ -168,7 +178,8 @@ struct NeuHome: View {
     @EnvironmentObject var router: Router
     @State private var rows: [NeuRowData] = []
     @State private var hero: Item?
-    @State private var heroTask: Task<Void, Never>?
+    @State private var heroes: [Item] = []
+    @State private var heroIdx = 0
     @FocusState private var focus: String?
     @Environment(\.neuFocusTick) private var tick
 
@@ -181,7 +192,7 @@ struct NeuHome: View {
                     NeuHeroInfo(item: hero).frame(height: 500, alignment: .bottomLeading).padding(.leading, NeuL.left - NeuL.rail).id("neuTop")
                     LazyVStack(alignment: .leading, spacing: 46) {
                         ForEach(allRows) { r in
-                            NeuRow(row: r, focus: $focus, onFocus: setHero, open: { it in
+                            NeuRow(row: r, focus: $focus, onFocus: { _ in }, open: { it in
                                 r.id == "cont" ? router.playItem(it) : router.open(it)
                             })
                         }
@@ -198,15 +209,25 @@ struct NeuHome: View {
         }
         .ignoresSafeArea()
         .defaultFocus($focus, allRows.first.flatMap { r in r.items.first.map { r.id + "|" + $0.key } })
+        .task(id: heroes.count) {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 9_000_000_000)
+                guard !Task.isCancelled, heroes.count > 1, atTop else { continue }
+                heroIdx = (heroIdx + 1) % heroes.count; hero = heroes[heroIdx]
+            }
+        }
         .onChange(of: tick) { _ in
             if let r = allRows.first, let it = r.items.first { focus = r.id + "|" + it.key }
         }
         .task(id: page + (store.web.isEmpty ? "0" : "1")) {
             guard !store.web.isEmpty else { return }
-            if page == "merkliste" { rows = []; hero = store.wlItems.first; return }
+            if page == "merkliste" { rows = []; heroes = store.wlItems.shuffled(); hero = heroes.first; return }
             let r = await NeuAddon.load(page, store: store)
             rows = r
-            if hero == nil { hero = r.first?.items.first }
+            // Owner 21.12.: oben zufällige Titel (wie /neu/, Katalog ff24-hero), nie der fokussierte Titel, kein Trailer
+            heroes = await NeuAddon.heroes(page, store: store)
+            if heroes.isEmpty { heroes = Array((r.first?.items ?? []).prefix(10)) }
+            heroIdx = 0; hero = heroes.first
             // Start mit Fokus auf der ersten Karte (nicht in der Leiste), wie /neu/
             if focus == nil, let first = allRows.first, let it = first.items.first {
                 try? await Task.sleep(nanoseconds: 300_000_000)
@@ -229,9 +250,10 @@ struct NeuHome: View {
         return r + rows
     }
 
-    private func setHero(_ it: Item) {
-        heroTask?.cancel()
-        heroTask = Task { try? await Task.sleep(nanoseconds: 350_000_000); if !Task.isCancelled { hero = it } }
+    /// Oben ganz sichtbar (Fokus in der ersten Reihe) → nur dann wechselt das Hero-Bild, sonst bleibt es stehen
+    private var atTop: Bool {
+        guard let f = focus, let r = allRows.first else { return true }
+        return f.hasPrefix(r.id + "|")
     }
 }
 
@@ -278,7 +300,10 @@ struct NeuRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 22) {
                     ForEach(Array(row.items.enumerated()), id: \.element.key) { i, it in
-                        NeuCard(item: it, rank: row.top10 ? i + 1 : nil, progress: row.id == "cont") { open(it) }
+                        Group {
+                            if row.id == "cont" { NeuContCard(item: it) { open(it) } }
+                            else { NeuCard(item: it, rank: row.top10 ? i + 1 : nil) { open(it) } }
+                        }
                             .focused(focus, equals: row.id + "|" + it.key)
                             .onChange(of: focus.wrappedValue == row.id + "|" + it.key) { f in if f { onFocus(it) } }
                     }
@@ -290,16 +315,58 @@ struct NeuRow: View {
     }
 }
 
+/// Weiterschauen (Owner 21.12.): immer 16:9 mit Bild, Logo, Fortschritt und Restzeit, nie Trailer.
+struct NeuContCard: View {
+    let item: Item
+    let action: () -> Void
+    @EnvironmentObject var store: Store
+    var body: some View { Button(action: action) { NeuContFace(item: item, p: store.last(item)) }.buttonStyle(NeuPlainStyle()) }
+}
+
+struct NeuContFace: View {
+    let item: Item
+    let p: WatchProgress?
+    @Environment(\.isFocused) private var focused
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Img(url: item.card.isEmpty ? item.hero : item.card, fallback: item.poster)
+            LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 10) {
+                NeuLogo(item: item, maxW: 200, maxH: 60, size: 24)
+                if !info.isEmpty { Text(info).font(.tv(19, .medium)).foregroundColor(.white.opacity(0.9)).lineLimit(1) }
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.3))
+                        Capsule().fill(FF.blue).frame(width: g.size.width * min(1, max(0.03, Double(p?.pct ?? 0) / 100)))
+                    }
+                }.frame(height: 5)
+            }
+            .padding(16)
+        }
+        .frame(width: 400, height: 225)
+        .background(FF.skel)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(FF.blue, lineWidth: focused ? 4 : 0).padding(-7))
+    }
+    private var info: String {
+        var parts: [String] = []
+        if item.isSeries, let s = p?.season { parts.append("S\(s) F\(p?.episode ?? 1)") }
+        if let p, p.dur > 0 {
+            let m = max(1, Int((p.dur - p.pos) / 60))
+            parts.append("noch " + (m >= 60 ? "\(m / 60) Std. \(m % 60) Min." : "\(m) Min."))
+        }
+        return parts.joined(separator: " • ")
+    }
+}
+
 /// Hochformat-Poster; mit Fokus klappt die Karte nach kurzer Zeit zum 16:9-Bild mit Logo auf (wie /neu/).
 struct NeuCard: View {
     let item: Item
     var rank: Int? = nil
-    var progress = false
     let action: () -> Void
-    @EnvironmentObject var store: Store
 
     var body: some View {
-        Button(action: action) { NeuCardFace(item: item, rank: rank, pct: progress ? Double(store.last(item)?.pct ?? 0) : 0) }
+        Button(action: action) { NeuCardFace(item: item, rank: rank, pct: 0) }
             .buttonStyle(NeuPlainStyle())
     }
 }
