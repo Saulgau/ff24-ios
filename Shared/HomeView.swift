@@ -46,6 +46,7 @@ struct HomeView: View {
 struct MobileHead: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
+    @ObservedObject private var kids = Kids.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -55,10 +56,11 @@ struct MobileHead: View {
             }.frame(height: 44).padding(.horizontal, FF.pad).padding(.top, 10)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    ChipButton(label: kids.on ? "Kinder-Modus beenden" : "Kinder-Modus", on: false) { router.route("kinder") }
                     ChipButton(label: "Filme", on: false) { router.route("filme") }
                     ChipButton(label: "Serien", on: false) { router.route("serien") }
                     if store.user != nil && !store.contItems.isEmpty { ChipButton(label: "Weiterschauen", on: false) { router.route("weiterschauen") } }
-                    ChipButton(label: "Wünsche", on: false) { router.route("wuensche") }
+                    if !kids.on { ChipButton(label: "Wünsche", on: false) { router.route("wuensche") } }
                     ChipButton(label: "Support", on: false) { router.route("support") }
                 }.padding(.horizontal, FF.pad).padding(.top, 10).padding(.bottom, 14)
             }

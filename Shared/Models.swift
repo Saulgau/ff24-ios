@@ -20,6 +20,9 @@ final class Item: Identifiable, Hashable {
     var ne: [Double] = []
     // 2026-12-06: Altersfreigabe ("0"…"18") fuer das FSK-Zeichen in der Detailansicht
     var fsk = ""
+    // 2026-12-23 Kinder-Modus: nk = im Editor gesperrt, ka = Mindestalter der Kinder-KI
+    var nk = false
+    var ka = 0
 
     var key: String { "\(t):\(id)" }
     var isSeries: Bool { t == "s" }
@@ -30,7 +33,7 @@ final class Item: Identifiable, Hashable {
         min = o.i("min") ?? 0; votes = o.i("votes") ?? 0; seasons = o.i("seasons") ?? 0; episodes = o.i("episodes") ?? 0
         genres = o.strs("genres"); rating = o.d("rating") ?? 0
         card = unpackImg(o.s("card")); hero = unpackImg(o.s("hero")); poster = unpackImg(o.s("poster")); logo = unpackImg(o.s("logo"))
-        soon = o.i("soon") ?? 0; fsk = o.s("fsk")
+        soon = o.i("soon") ?? 0; fsk = o.s("fsk"); nk = (o.i("nk") ?? 0) == 1; ka = o.i("ka") ?? 0
         prog = ((o["prog"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }
         nf = o.d("nf") ?? 0
         ns = ((o["ns"] as? [Any]) ?? []).compactMap { (($0 as? [Any])?.last as? NSNumber)?.doubleValue }
@@ -56,8 +59,9 @@ struct WebCatalog {
 
     init() {}
     init(core: J, extra: J?) {
-        films = core.a("films").map { Item($0, "f") }.filter { !$0.id.isEmpty }
-        series = core.a("series").map { Item($0, "s") }.filter { !$0.id.isEmpty }
+        let kids = KidsCfg.active
+        films = core.a("films").map { Item($0, "f") }.filter { !$0.id.isEmpty && (!kids || KidsCfg.ok($0)) }
+        series = core.a("series").map { Item($0, "s") }.filter { !$0.id.isEmpty && (!kids || KidsCfg.ok($0)) }
         for it in films + series { by[it.key] = it }
         if let ex = extra {
             for (k, v) in ex {

@@ -474,7 +474,7 @@ struct Brand: View {
         HStack(spacing: 8) {
             BrandMark(size: 27 * FF.scale)
             Text("FilmFrei24").font(.inter(20, .heavy)).foregroundColor(.white).kerning(-0.3)
-            BetaTag()
+            if Kids.shared.on { KidsTag() } else { BetaTag() }
         }
     }
 }

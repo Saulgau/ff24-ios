@@ -139,7 +139,7 @@ struct AccountView: View {
             #if os(tvOS)
             Tabs(labels: ["Weiterschauen", "Merkliste"], sel: $tab)   // Wünsche nur am Handy/PC (2026-10-21)
             #else
-            Tabs(labels: ["Weiterschauen", "Merkliste", "Meine Wünsche"], sel: $tab)
+            Tabs(labels: KidsCfg.active ? ["Weiterschauen", "Merkliste"] : ["Weiterschauen", "Merkliste", "Meine Wünsche"], sel: $tab)
             #endif
             VStack(alignment: .leading, spacing: 0) {
                 switch tab {

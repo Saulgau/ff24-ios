@@ -248,14 +248,20 @@ struct TVRow: View {
 struct TVNav: View {
     @EnvironmentObject var router: Router
     @EnvironmentObject var store: Store
+    @ObservedObject private var kids = Kids.shared
     static let tabs: [(String, String, String?)] = [("home", "Start", nil), ("filme", "Filme", nil), ("serien", "Serien", nil),
         ("merkliste", "Merkliste", nil), ("support", "Support", nil), ("suche", "", "magnifyingglass"), ("konto", "", "person.crop.circle")]
 
     var body: some View {
         HStack(spacing: 14) {
             // 2026-12-18 Master-Prompt: Logo links, Navigation rechts, kein Beta-Abzeichen am Fernseher
-            HStack(spacing: 10) { BrandMark(size: 34); Text("FilmFrei24").font(.tv(28, .heavy)).foregroundColor(.white) }.padding(.trailing, 26)
+            HStack(spacing: 10) { BrandMark(size: 34); Text("FilmFrei24").font(.tv(28, .heavy)).foregroundColor(.white); KidsTag(size: 9) }.padding(.trailing, 26)
             Spacer(minLength: 26)
+            // 2026-12-23 Owner: Kinder-Modus ganz vorne
+            Button { router.switchTab("kinder") } label: {
+                Text(kids.on ? "Kinder-Modus beenden" : "Kinder-Modus").font(.tv(26, .bold)).padding(.horizontal, 20).frame(height: 54)
+            }
+            .buttonStyle(TVPillStyle(selected: router.tab == "kinder"))
             ForEach(TVNav.tabs, id: \.0) { t in
                 Button { router.switchTab(t.0) } label: {
                     Group {

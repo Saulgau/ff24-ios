@@ -20,6 +20,7 @@ final class Store: ObservableObject {
 
     private init() {
         CookieKeeper.restore()
+        _ = Kids.shared   // Kinder-Modus + Cookie vor dem ersten Katalog
         // erst Plattencache zeigen, dann frisch laden
         if let core = try? Data(contentsOf: cacheDir.appendingPathComponent("web_core.json")),
            let c = try? JSONSerialization.jsonObject(with: core) as? J {
@@ -46,6 +47,17 @@ final class Store: ObservableObject {
             error = "Keine Verbindung zu FilmFrei24."
         }
         await refreshMe()
+    }
+
+    /// 2026-12-23: Kinder-Modus an/aus → Katalog aus Plattencache neu filtern, dann frisch laden + eigenes Profil
+    func kidsChanged() {
+        if let core = try? Data(contentsOf: cacheDir.appendingPathComponent("web_core.json")),
+           let c = try? JSONSerialization.jsonObject(with: core) as? J {
+            let ex = (try? Data(contentsOf: cacheDir.appendingPathComponent("web_extra.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? J }
+            web = WebCatalog(core: c, extra: ex)
+        }
+        watchlist = []; progress = [:]
+        Task { await refresh() }
     }
 
     func refreshMe() async {

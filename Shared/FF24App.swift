@@ -43,7 +43,9 @@ final class Router: ObservableObject {
     func switchTab(_ t: String) { tab = t; path = NavigationPath() }
 
     func route(_ r: String) {
+        if KidsCfg.active && Kids.blocked.contains(r) { switchTab("home"); return }
         switch r {
+        case "kinder": switchTab("kinder")
         case "filme", "serien":
             #if os(tvOS)
             switchTab(r)
@@ -201,6 +203,7 @@ struct UpdateCheck: ViewModifier {
 struct Root: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
+    @ObservedObject private var kids = Kids.shared
 
     var body: some View {
         #if os(tvOS) && FF24NEU
@@ -225,6 +228,7 @@ struct Root: View {
                     Group {
                         switch router.tab {
                         case "suche": SearchView()
+                        case "kinder": KidsView()
                         case "wuensche": WishesView()
                         case "nachrichten": MessagesView()
                         case "support": SupportView()
@@ -244,6 +248,7 @@ struct Root: View {
             stack {
                 switch router.tab {
                 case "wuensche": WishesView()
+                case "kinder": KidsView()
                 case "konto": AccountView()
                 case "nachrichten": MessagesView()
                 case "suche": SearchView()
@@ -253,7 +258,7 @@ struct Root: View {
             }
             if !isLoginRoute { TabBar() }
             // 2026-10-29: Discord-Knopf unten rechts auf der Startseite (wie Website/Android)
-            if !isLoginRoute && router.tab == "home" && router.path.isEmpty {
+            if !isLoginRoute && router.tab == "home" && router.path.isEmpty && !kids.on {
                 HStack {
                     Spacer()
                     Button { router.browser(discordURL) } label: {
@@ -317,9 +322,10 @@ let discordURL = "https://filmfrei24.com/discord"
 struct TabBar: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
+    @ObservedObject private var kids = Kids.shared
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(["home", "wuensche", "konto", "downloads", "nachrichten", "suche"], id: \.self) { t in
+            ForEach(["home", "wuensche", "konto", "downloads", "nachrichten", "suche"].filter { !kids.on || !Kids.blocked.contains($0) }, id: \.self) { t in
                 let on = router.tab == t && router.path.isEmpty
                 Button { router.switchTab(t) } label: {
                     ZStack(alignment: .topTrailing) {
