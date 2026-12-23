@@ -977,11 +977,37 @@ final class PlayerModel: NSObject, ObservableObject {
         let was = playing
         playing = s == .playing
         if s == .waitingToPlayAtSpecifiedRate { loading = true } else if s == .playing { loading = false }
+        if s == .waitingToPlayAtSpecifiedRate, preloader != nil { kick() } else { kickTask?.cancel() }
         if was != playing {
             if !playing { save(force: true) }
             pausedLong = false
             if !playing { visible = true }
             lastInput = Date(); updateNowPlaying()
+        }
+    }
+
+    /// 2026-12-23 Owner „schneller Start, nach Spulen schnell weiter, ohne Stocken“: AVPlayer wartet bei MP4 oft
+    /// Sekunden länger als nötig (vorsichtige Schätzung). Mit Vorlader losspielen, sobald AVPlayer selbst 3 s Bild hat
+    /// UND der Vorlader lückenlos ≥ 15 s (bzw. bis Dateiende) bereithält – dann reicht der Nachschub sicher.
+    private var kickTask: Task<Void, Never>?
+    private func kick() {
+        kickTask?.cancel()
+        kickTask = Task { @MainActor [weak self] in
+            for _ in 0..<100 {
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                guard let self, !Task.isCancelled, let p = self.player, let it = p.currentItem, let pl = self.preloader,
+                      p.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
+                guard p.reasonForWaitingToPlay == .toMinimizeStalls || p.reasonForWaitingToPlay == .evaluatingBufferingRate else { continue }
+                let now = p.currentTime().seconds, d = it.duration.seconds
+                guard now.isFinite, d.isFinite, d > 0 else { continue }
+                let have = it.loadedTimeRanges.map(\.timeRangeValue)
+                    .first { $0.start.seconds <= now + 0.1 && ($0.start + $0.duration).seconds > now }
+                    .map { ($0.start + $0.duration).seconds - now } ?? 0
+                let reserve = pl.bufferedEnd(pos: now, dur: d) - now
+                if have >= RemoteCfg.num("player.preload.kickS", 3) && (reserve >= RemoteCfg.num("player.preload.kickReserveS", 15) || now + reserve >= d - 1) {
+                    p.playImmediately(atRate: self.speed); return
+                }
+            }
         }
     }
 
@@ -995,7 +1021,9 @@ final class PlayerModel: NSObject, ObservableObject {
         if let it = player?.currentItem {
             let d = it.duration.seconds
             if d.isFinite && d > 0 { dur = d }
-            if let r = it.loadedTimeRanges.first?.timeRangeValue { buffered = (r.start + r.duration).seconds }
+            // Bereich um die aktuelle Stelle (nach Sprüngen gibt es mehrere)
+            if let r = it.loadedTimeRanges.map(\.timeRangeValue).first(where: { $0.start.seconds <= t + 0.5 && ($0.start + $0.duration).seconds >= t })
+                ?? it.loadedTimeRanges.first?.timeRangeValue { buffered = (r.start + r.duration).seconds }
             if let pl = preloader, dur > 0 { pl.update(pos: t, dur: dur); buffered = max(buffered, pl.bufferedEnd(pos: t, dur: dur)) }
         }
         // Forced-Untertitel
@@ -1092,7 +1120,11 @@ final class PlayerModel: NSObject, ObservableObject {
     func seekTo(_ s: Double) {
         guard let p = player else { return }
         let t = min(max(0, s), max(0, dur - 0.5))
-        p.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        // 2026-12-23 Owner „Spulen flüssig“: auf das Schlüsselbild bis 2 s VOR dem Ziel springen (wie Netflix/YouTube),
+        // nicht auf die exakte Stelle – spart das Laden+Dekodieren ab dem vorigen Schlüsselbild. Nie hinter das Ziel
+        // (Intro überspringen darf keine Handlung auslassen).
+        let tol = CMTime(seconds: RemoteCfg.num("player.seekTolS", 2), preferredTimescale: 600)
+        p.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: .zero)
         pos = t; scrub = nil; lastInput = Date(); updateNowPlaying()
     }
 
@@ -1301,7 +1333,7 @@ final class PlayerModel: NSObject, ObservableObject {
 
     func stop() {
         save(force: true)
-        nextTimer?.invalidate(); scrubTask?.cancel(); uiTimer?.invalidate(); uiTimer = nil
+        nextTimer?.invalidate(); scrubTask?.cancel(); kickTask?.cancel(); uiTimer?.invalidate(); uiTimer = nil
         teardownObservers()
         player?.pause()
         sendStats()

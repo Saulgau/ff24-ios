@@ -7,9 +7,12 @@ import AVFoundation
 // MP4 selbst in großen Stücken (Range), hält echten Vorrat im RAM und beliefert AVPlayer daraus
 // (AVAssetResourceLoader, eigenes URL-Schema). Nur Client-Seite, Server unverändert.
 // Remote-Schalter (app-config.json): player.preload.on, .chunkMB (4), .aheadS (300), .maxMB (300), .parallel (1)
-// Owner: darf bei mehreren Zuschauern nichts kaputt machen -> nur 1 Vorlade-Anfrage je Gerät (+1 dringende nach Sprung),
+// Owner: darf bei mehreren Zuschauern nichts kaputt machen -> nur 1 Vorlade-Anfrage je Gerät (+ dringende),
 // danach zieht es nur so schnell nach, wie geschaut wird (Langzeit-Last wie vorher).
-final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
+// Start: Unsere MP4s haben vorne eine 3–8 MB große Inhaltsangabe (moov), ohne die AVPlayer kein Bild zeigt →
+// Größe aus den ersten Bytes lesen und alle Stücke dafür sofort parallel holen. Daten gehen an AVPlayer,
+// sobald sie ankommen (nicht erst, wenn ein Stück komplett ist).
+final class Preloader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDelegate {
     static let scheme = "ff24pre"
 
     let realURL: URL
@@ -18,27 +21,22 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
     private let aheadS: Double
     private let maxBytes: Int
     private let parallel: Int
-    private lazy var session: URLSession = {
-        let c = URLSessionConfiguration.default
-        c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        c.urlCache = nil
-        c.timeoutIntervalForRequest = 10   // hängendes Stück lieber neu anfragen
-        c.httpMaximumConnectionsPerHost = 4
-        return URLSession(configuration: c)
-    }()
+    private var session: URLSession!
 
     // Zustand nur auf `queue`
     private var length = -1
     private var mime = "video/mp4"
-    private var chunks: [Int: Data] = [:]
+    private var chunks: [Int: Data] = [:]          // fertige Stücke
+    private var partial: [Int: Data] = [:]         // Stücke, die gerade ankommen (lückenlos ab Stück-Anfang)
     private var running: [Int: URLSessionDataTask] = [:]
+    private var taskChunk: [Int: Int] = [:]        // taskIdentifier -> Stück
     private var fails: [Int: Int] = [:]
     private var pending: [AVAssetResourceLoadingRequest] = []
     private var infoWaiting: [AVAssetResourceLoadingRequest] = []
-    private var infoTask: URLSessionDataTask?
     private var readPos = 0          // wo AVPlayer gerade liest
     private var playPos = 0          // Byte-Schätzung der Wiedergabeposition
     private var byteRate = 0.0       // Bytes pro Sekunde (aus Dauer)
+    private var headEnd = 0          // Ende der Inhaltsangabe (moov), 0 = noch unbekannt
     private var closed = false
 
     init(url: URL) {
@@ -50,6 +48,13 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
         maxBytes = max(64, Int(RemoteCfg.num(bigRAM ? "player.preload.maxMB" : "player.preload.maxMBsmall", bigRAM ? 300 : 150))) << 20
         parallel = max(1, min(4, Int(RemoteCfg.num("player.preload.parallel", 1))))
         super.init()
+        let c = URLSessionConfiguration.default
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.urlCache = nil
+        c.timeoutIntervalForRequest = 10   // hängendes Stück lieber neu anfragen
+        c.httpMaximumConnectionsPerHost = 4
+        let oq = OperationQueue(); oq.underlyingQueue = queue; oq.maxConcurrentOperationCount = 1
+        session = URLSession(configuration: c, delegate: self, delegateQueue: oq)
     }
 
     static var enabled: Bool { RemoteCfg.bool("player.preload.on", true) }
@@ -67,31 +72,38 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
     func update(pos: Double, dur: Double) {
         queue.async {
             guard self.length > 0, dur.isFinite, dur > 0, pos.isFinite else { return }
-            self.byteRate = Double(self.length) / dur
-            self.playPos = Int(Double(self.length) * min(1, max(0, pos / dur)))
+            self.byteRate = Double(self.length - max(0, self.headEnd)) / dur
+            self.playPos = self.bytePos(pos, dur)
             self.pump()
         }
     }
 
-    /// Sekunden, die ab `pos` lückenlos im Vorrat liegen (für die Pufferanzeige).
+    /// Sekunden, die ab `pos` lückenlos im Vorrat liegen (für Pufferanzeige und Startfreigabe).
     func bufferedEnd(pos: Double, dur: Double) -> Double {
         queue.sync {
             guard length > 0, dur > 0, pos.isFinite else { return 0 }
-            var i = Int(Double(length) * min(1, max(0, pos / dur))) / chunk
+            var i = bytePos(pos, dur) / chunk
             while chunks[i] != nil { i += 1 }
-            return min(dur, Double(min(length, i * chunk)) / Double(length) * dur)
+            let h = Double(max(0, headEnd))
+            return min(dur, max(0, Double(min(length, i * chunk)) - h) / (Double(length) - h) * dur)
         }
+    }
+
+    /// Byte-Schätzung zu einer Zeit: Filmdaten beginnen hinter der Inhaltsangabe (sonst zählte die als Vorrat).
+    private func bytePos(_ pos: Double, _ dur: Double) -> Int {
+        let h = Double(max(0, headEnd))
+        return Int(h + (Double(length) - h) * min(1, max(0, pos / dur)))
     }
 
     func close() {
         queue.async {
             self.closed = true
-            self.infoTask?.cancel()
             self.running.values.forEach { $0.cancel() }
-            self.running.removeAll(); self.chunks.removeAll()
+            self.running.removeAll(); self.taskChunk.removeAll(); self.chunks.removeAll(); self.partial.removeAll()
             self.pending.forEach { if !$0.isFinished { $0.finishLoading(with: URLError(.cancelled)) } }
+            self.infoWaiting.forEach { if !$0.isFinished { $0.finishLoading(with: URLError(.cancelled)) } }
             self.pending.removeAll(); self.infoWaiting.removeAll()
-            self.session.invalidateAndCancel()
+            self.session.invalidateAndCancel()   // löst auch den Verweis Session -> Vorlader
         }
     }
 
@@ -101,7 +113,7 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
         guard !closed else { return false }
         if length < 0 {
             infoWaiting.append(loadingRequest)
-            fetchInfo()
+            if running[0] == nil { fetch(0) }   // erstes Stück liefert auch Länge/Typ
             return true
         }
         accept(loadingRequest)
@@ -111,6 +123,66 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
     func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest) {
         pending.removeAll { $0 === loadingRequest }
         infoWaiting.removeAll { $0 === loadingRequest }
+    }
+
+    // MARK: URLSessionDataDelegate (läuft auf `queue`)
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard !closed, let i = taskChunk[dataTask.taskIdentifier], let h = response as? HTTPURLResponse, h.statusCode == 206 else {
+            completionHandler(.cancel); return
+        }
+        if length < 0 {
+            guard let cr = h.value(forHTTPHeaderField: "Content-Range"), let s = cr.split(separator: "/").last, let n = Int(s), n > 0 else {
+                completionHandler(.cancel); return
+            }
+            length = n
+            if let t = h.mimeType { mime = t }
+            let w = infoWaiting; infoWaiting.removeAll()
+            w.forEach { accept($0) }
+        }
+        partial[i] = Data(capacity: chunk)
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard !closed, let i = taskChunk[dataTask.taskIdentifier] else { return }
+        partial[i, default: Data()].append(data)
+        if i == 0, headEnd == 0 { findHead() }
+        serve()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let i = taskChunk.removeValue(forKey: task.taskIdentifier) else { return }
+        running[i] = nil
+        guard !closed else { return }
+        let got = partial.removeValue(forKey: i)
+        let want = min(length, (i + 1) * chunk) - i * chunk
+        if error == nil, length > 0, let got, got.count == want {
+            chunks[i] = got; fails[i] = nil
+            serve()
+        } else {
+            // auch .cancel aus didReceive (kein 206) zählt als Fehler; close() kommt oben schon nicht hierher
+            let n = (fails[i] ?? 0) + 1; fails[i] = n
+            if n >= 4 {
+                // AVPlayer den Fehler melden, damit der normale Neuversuch im Player greift
+                let e = error ?? URLError(.badServerResponse)
+                pending.removeAll { r in
+                    guard let d = r.dataRequest, Int(d.currentOffset) / chunk == i else { return false }
+                    r.finishLoading(with: e); return true
+                }
+                if length < 0 { infoWaiting.forEach { $0.finishLoading(with: e) }; infoWaiting.removeAll() }
+                fails[i] = nil
+            } else {
+                queue.asyncAfter(deadline: .now() + 0.5 * Double(n)) { [weak self] in
+                    guard let self, !self.closed else { return }
+                    if self.length < 0, !self.infoWaiting.isEmpty, self.running[0] == nil { self.fetch(0) }
+                    self.pump()
+                }
+                return
+            }
+        }
+        pump()
     }
 
     // MARK: intern
@@ -128,44 +200,38 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
         pump()
     }
 
-    /// Infos (Länge, Typ) mit einer Mini-Range-Anfrage holen; das erste Stück gleich mit.
-    private func fetchInfo() {
-        guard infoTask == nil else { return }
-        var req = URLRequest(url: realURL)
-        req.setValue("bytes=0-\(chunk - 1)", forHTTPHeaderField: "Range")
-        infoTask = session.dataTask(with: req) { [weak self] data, resp, err in
-            guard let self else { return }
-            self.queue.async {
-                self.infoTask = nil
-                guard !self.closed else { return }
-                let h = resp as? HTTPURLResponse
-                var total = -1
-                if let cr = h?.value(forHTTPHeaderField: "Content-Range"), let s = cr.split(separator: "/").last, let n = Int(s) { total = n }
-                else if h?.statusCode == 200 { total = Int(h?.expectedContentLength ?? -1) }
-                guard err == nil, let data, total > 0 else {
-                    let e = err ?? URLError(.badServerResponse)
-                    self.infoWaiting.forEach { $0.finishLoading(with: e) }
-                    self.infoWaiting.removeAll()
-                    return
-                }
-                self.length = total
-                if let t = h?.mimeType { self.mime = t }
-                if h?.statusCode == 206 || data.count <= self.chunk { self.chunks[0] = data.prefix(min(self.chunk, total)) }
-                let w = self.infoWaiting; self.infoWaiting.removeAll()
-                w.forEach { self.accept($0) }
+    /// Lage der Inhaltsangabe (moov) aus den Box-Köpfen am Dateianfang lesen; alle Stücke dafür sofort holen.
+    private func findHead() {
+        guard let d = partial[0] ?? chunks[0] else { return }
+        var off = 0
+        while off + 8 <= d.count {
+            let b = d.subdata(in: off..<(off + 8))
+            var n = Int(b.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) })
+            let type = String(decoding: b.suffix(4), as: UTF8.self)
+            if n == 1 {
+                guard off + 16 <= d.count else { return }
+                n = Int(d.subdata(in: (off + 8)..<(off + 16)).reduce(UInt64(0)) { $0 << 8 | UInt64($1) })
             }
+            guard n >= 8 else { headEnd = -1; return }   // unbekannt -> normal weiter
+            if type == "moov" { headEnd = off + n; break }
+            if type == "mdat" { headEnd = -1; return }   // moov am Ende: AVPlayer fragt selbst danach
+            off += n
         }
-        infoTask?.resume()
+        guard headEnd > 0, length > 0 else { return }
+        for i in 1...max(1, min((length - 1) / chunk, (headEnd - 1) / chunk + 1)) where chunks[i] == nil && running[i] == nil {
+            fetch(i)   // Inhaltsangabe + erstes Stück Film parallel, unabhängig von `parallel`
+        }
     }
 
-    /// Wartende AVPlayer-Anfragen aus dem Vorrat beliefern.
+    /// Wartende AVPlayer-Anfragen aus dem Vorrat beliefern (auch aus Stücken, die gerade ankommen).
     private func serve() {
+        guard length > 0 else { return }
         pending.removeAll { r in
             if r.isCancelled || r.isFinished { return true }
             guard let d = r.dataRequest else { r.finishLoading(); return true }
             let end = d.requestsAllDataToEndOfResource ? length : min(length, Int(d.requestedOffset) + d.requestedLength)
             var off = Int(d.currentOffset)
-            while off < end, let c = chunks[off / chunk] {
+            while off < end, let c = chunks[off / chunk] ?? partial[off / chunk] {
                 let base = (off / chunk) * chunk
                 let upto = min(end, base + c.count)
                 guard upto > off else { break }
@@ -194,8 +260,13 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
         guard !closed, length > 0 else { return }
         let w = window()
         trim(w)
-        // AVPlayer wartet -> sofort holen (zählt nicht gegen `parallel`)
-        for r in pending { if let d = r.dataRequest { let i = Int(d.currentOffset) / chunk; if chunks[i] == nil, running[i] == nil { fetch(i) } } }
+        // AVPlayer wartet -> sofort holen (zählt nicht gegen `parallel`), das folgende Stück gleich mit,
+        // damit es nach einem Sprung ohne Pause weitergeht
+        for r in pending {
+            guard let d = r.dataRequest else { continue }
+            let i = Int(d.currentOffset) / chunk
+            for k in [i, i + 1] where k <= (length - 1) / chunk && chunks[k] == nil && running[k] == nil { fetch(k) }
+        }
         guard w.from <= w.hi else { return }
         for i in w.from...w.hi {
             if running.count >= parallel { break }
@@ -204,37 +275,17 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
     }
 
     private func fetch(_ i: Int) {
-        let start = i * chunk, end = min(length, start + chunk) - 1
+        let start = i * chunk
+        let end = length > 0 ? min(length, start + chunk) - 1 : start + chunk - 1
         guard start <= end else { return }
         var req = URLRequest(url: realURL)
         req.setValue("bytes=\(start)-\(end)", forHTTPHeaderField: "Range")
-        let t = session.dataTask(with: req) { [weak self] data, resp, err in
-            guard let self else { return }
-            self.queue.async {
-                self.running[i] = nil
-                guard !self.closed else { return }
-                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                if err == nil, code == 206, let data, data.count == end - start + 1 {
-                    self.chunks[i] = data; self.fails[i] = nil
-                    self.serve()
-                } else if (err as? URLError)?.code != .cancelled {
-                    let n = (self.fails[i] ?? 0) + 1; self.fails[i] = n
-                    if n >= 4 {
-                        // AVPlayer den Fehler melden, damit der normale Neuversuch im Player greift
-                        self.pending.removeAll { r in
-                            guard let d = r.dataRequest, Int(d.currentOffset) / self.chunk == i else { return false }
-                            r.finishLoading(with: err ?? URLError(.badServerResponse)); return true
-                        }
-                        self.fails[i] = nil
-                    } else {
-                        self.queue.asyncAfter(deadline: .now() + Double(n)) { self.pump() }
-                        return
-                    }
-                }
-                self.pump()
-            }
+        let t = session.dataTask(with: req)
+        if i == 0 || pending.contains(where: { ($0.dataRequest.map { d in Int(d.currentOffset) / chunk }) == i }) {
+            t.priority = URLSessionTask.highPriority
         }
         running[i] = t
+        taskChunk[t.taskIdentifier] = i
         t.resume()
     }
 
@@ -242,7 +293,8 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
     /// höchstens maxMB groß ist, wird nie etwas weggeworfen und gleich wieder geladen.
     private func trim(_ w: (lo: Int, from: Int, hi: Int)) {
         let needed = Set(pending.compactMap { r in r.dataRequest.map { d in Int(d.currentOffset) / chunk } })
-        for k in Array(chunks.keys) where (k < w.lo || k > w.hi) && !needed.contains(k) {
+        let head = headEnd > 0 ? (headEnd - 1) / chunk : -1   // Inhaltsangabe behalten (AVPlayer liest sie evtl. erneut)
+        for k in Array(chunks.keys) where (k < w.lo || k > w.hi) && !needed.contains(k) && k > head {
             chunks[k] = nil
         }
     }
