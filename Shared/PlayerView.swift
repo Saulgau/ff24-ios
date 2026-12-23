@@ -798,6 +798,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private var cues: [(Double, Double, String)] = []
     private var obs: Any?
     private var endObs: NSObjectProtocol?
+    private var preloader: Preloader?
     private var statusObs: NSKeyValueObservation?
     private var rateObs: NSKeyValueObservation?
     private var lastSave = Date.distantPast
@@ -881,7 +882,20 @@ final class PlayerModel: NSObject, ObservableObject {
         teardownObservers()
         sendStats()
         statsTitle = title; statsKind = url.contains(".m3u8") ? "hls" : (u.isFileURL ? "download" : "mp4")
+        preloader?.close(); preloader = nil
+        #if os(tvOS)
+        // 2026-12-23 Owner: Apple TV soll wirklich vorladen – MP4 über eigenen Vorlader (Shared/Preloader.swift),
+        // abschaltbar per app-config.json player.preload.on. iOS nicht (AirPlay braucht die echte Adresse).
+        let item: AVPlayerItem
+        if Preloader.enabled, !u.isFileURL, u.scheme?.hasPrefix("http") == true, !url.contains(".m3u8") {
+            let pl = Preloader(url: u); preloader = pl; statsKind = "mp4pre"
+            item = AVPlayerItem(asset: pl.makeAsset())
+        } else {
+            item = AVPlayerItem(url: u)
+        }
+        #else
         let item = AVPlayerItem(url: u)
+        #endif
         // 2026-12-07 Owner: „puffern wie YouTube“ – 2 Min Vorrat statt 30 s, per app-config.json (player.buffer.iosForwardS) änderbar
         item.preferredForwardBufferDuration = RemoteCfg.num("player.buffer.iosForwardS", 120)
         // Kontrollzentrum/Sperrbildschirm: nur Titel + Poster, nie FilmFrei24
@@ -980,6 +994,7 @@ final class PlayerModel: NSObject, ObservableObject {
             let d = it.duration.seconds
             if d.isFinite && d > 0 { dur = d }
             if let r = it.loadedTimeRanges.first?.timeRangeValue { buffered = (r.start + r.duration).seconds }
+            if let pl = preloader, dur > 0 { pl.update(pos: t, dur: dur); buffered = max(buffered, pl.bufferedEnd(pos: t, dur: dur)) }
         }
         // Forced-Untertitel
         let c = ccOn ? (cues.first { t >= $0.0 && t <= $0.1 }?.2 ?? "") : ""
@@ -1289,6 +1304,7 @@ final class PlayerModel: NSObject, ObservableObject {
         player?.pause()
         sendStats()
         player?.replaceCurrentItem(with: nil)
+        preloader?.close(); preloader = nil
         // Kontrollzentrum leeren: nach dem Schließen steht dort nichts mehr (weder Titel noch Seitenname)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         let c = MPRemoteCommandCenter.shared()
