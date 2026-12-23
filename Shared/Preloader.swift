@@ -6,7 +6,9 @@ import AVFoundation
 // jedem Sprung mit vielen 64-KB-Anfragen nacheinander (je 0,1–0,4 s von der Storage Box). Dieser Vorlader holt die
 // MP4 selbst in großen Stücken (Range), hält echten Vorrat im RAM und beliefert AVPlayer daraus
 // (AVAssetResourceLoader, eigenes URL-Schema). Nur Client-Seite, Server unverändert.
-// Remote-Schalter (app-config.json): player.preload.on, .chunkMB, .aheadS, .maxMB, .parallel
+// Remote-Schalter (app-config.json): player.preload.on, .chunkMB (4), .aheadS (300), .maxMB (400), .parallel (1)
+// Owner: darf bei mehreren Zuschauern nichts kaputt machen -> nur 1 Vorlade-Anfrage je Gerät (+1 dringende nach Sprung),
+// danach zieht es nur so schnell nach, wie geschaut wird (Langzeit-Last wie vorher).
 final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
     static let scheme = "ff24pre"
 
@@ -41,10 +43,10 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
 
     init(url: URL) {
         realURL = url
-        chunk = max(1, Int(RemoteCfg.num("player.preload.chunkMB", 8))) << 20
+        chunk = max(1, Int(RemoteCfg.num("player.preload.chunkMB", 4))) << 20
         aheadS = RemoteCfg.num("player.preload.aheadS", 300)
         maxBytes = max(64, Int(RemoteCfg.num("player.preload.maxMB", 400))) << 20
-        parallel = max(1, min(4, Int(RemoteCfg.num("player.preload.parallel", 2))))
+        parallel = max(1, min(4, Int(RemoteCfg.num("player.preload.parallel", 1))))
         super.init()
     }
 
