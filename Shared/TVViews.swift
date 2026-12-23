@@ -30,6 +30,9 @@ struct TVBackdrop: View {
     @AppStorage("ff24.trailerAuto") private var auto = true
     @AppStorage("ff24.trailerSound") private var sound = true
     @Environment(\.scenePhase) private var phase
+    // 2026-12-23 Owner: „Ton doppelt / Ton läuft bei Pause weiter“ – der Player liegt als fullScreenCover darüber,
+    // onDisappear kommt dabei nicht → Trailer lief hinter Film/Trailer weiter. Jetzt aus, solange der Player offen ist.
+    @EnvironmentObject var router: Router
 
     var body: some View {
         ZStack {
@@ -47,11 +50,11 @@ struct TVBackdrop: View {
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.45), value: item?.key)
-        .task(id: (item?.key ?? "") + (trailer ?? "") + (auto ? "1" : "0")) {
+        .task(id: (item?.key ?? "") + (trailer ?? "") + (auto ? "1" : "0") + (router.play == nil ? "" : "P")) {
             stop()
-            guard auto, let t = trailer, let u = URL(string: t) else { return }
+            guard auto, router.play == nil, let t = trailer, let u = URL(string: t) else { return }
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))   // schnelles Durchscrollen startet nichts
-            if Task.isCancelled { return }
+            if Task.isCancelled || router.play != nil { return }
             let p = AVPlayer(url: u)
             p.isMuted = !sound
             player = p
@@ -66,6 +69,7 @@ struct TVBackdrop: View {
         .onDisappear { stop() }
         .onChange(of: sound) { s in player?.isMuted = !s }
         .onChange(of: phase) { p in if p != .active { stop() } }   // Hintergrund: sofort aus
+        .onChange(of: router.play == nil) { free in if !free { stop() } }
     }
 
     private func stop() { player?.pause(); player = nil; showVideo = false }

@@ -890,6 +890,8 @@ final class PlayerModel: NSObject, ObservableObject {
         if Preloader.enabled, !u.isFileURL, u.scheme?.hasPrefix("http") == true, !url.contains(".m3u8") {
             let pl = Preloader(url: u); preloader = pl; statsKind = "mp4pre"
             item = AVPlayerItem(asset: pl.makeAsset())
+            // Vorrat liegt im Vorlader; AVPlayer selbst nur kurz puffern, sonst liegt alles doppelt im RAM
+            item.preferredForwardBufferDuration = RemoteCfg.num("player.preload.avForwardS", 30)
         } else {
             item = AVPlayerItem(url: u)
         }
@@ -897,7 +899,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let item = AVPlayerItem(url: u)
         #endif
         // 2026-12-07 Owner: „puffern wie YouTube“ – 2 Min Vorrat statt 30 s, per app-config.json (player.buffer.iosForwardS) änderbar
-        item.preferredForwardBufferDuration = RemoteCfg.num("player.buffer.iosForwardS", 120)
+        if preloader == nil { item.preferredForwardBufferDuration = RemoteCfg.num("player.buffer.iosForwardS", 120) }
         // Kontrollzentrum/Sperrbildschirm: nur Titel + Poster, nie FilmFrei24
         var np: [String: Any] = [MPMediaItemPropertyTitle: title]
         MPNowPlayingInfoCenter.default().nowPlayingInfo = np

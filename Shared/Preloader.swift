@@ -6,7 +6,7 @@ import AVFoundation
 // jedem Sprung mit vielen 64-KB-Anfragen nacheinander (je 0,1–0,4 s von der Storage Box). Dieser Vorlader holt die
 // MP4 selbst in großen Stücken (Range), hält echten Vorrat im RAM und beliefert AVPlayer daraus
 // (AVAssetResourceLoader, eigenes URL-Schema). Nur Client-Seite, Server unverändert.
-// Remote-Schalter (app-config.json): player.preload.on, .chunkMB (4), .aheadS (300), .maxMB (400), .parallel (1)
+// Remote-Schalter (app-config.json): player.preload.on, .chunkMB (4), .aheadS (300), .maxMB (300), .parallel (1)
 // Owner: darf bei mehreren Zuschauern nichts kaputt machen -> nur 1 Vorlade-Anfrage je Gerät (+1 dringende nach Sprung),
 // danach zieht es nur so schnell nach, wie geschaut wird (Langzeit-Last wie vorher).
 final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
@@ -22,7 +22,7 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
         let c = URLSessionConfiguration.default
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.urlCache = nil
-        c.timeoutIntervalForRequest = 20
+        c.timeoutIntervalForRequest = 10   // hängendes Stück lieber neu anfragen
         c.httpMaximumConnectionsPerHost = 4
         return URLSession(configuration: c)
     }()
@@ -45,7 +45,9 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
         realURL = url
         chunk = max(1, Int(RemoteCfg.num("player.preload.chunkMB", 4))) << 20
         aheadS = RemoteCfg.num("player.preload.aheadS", 300)
-        maxBytes = max(64, Int(RemoteCfg.num("player.preload.maxMB", 400))) << 20
+        // Apple TV HD hat nur 2 GB RAM -> dort halber Vorrat (tvOS beendet Apps bei zu viel Speicher)
+        let bigRAM = ProcessInfo.processInfo.physicalMemory > UInt64(3) << 30
+        maxBytes = max(64, Int(RemoteCfg.num(bigRAM ? "player.preload.maxMB" : "player.preload.maxMBsmall", bigRAM ? 300 : 150))) << 20
         parallel = max(1, min(4, Int(RemoteCfg.num("player.preload.parallel", 1))))
         super.init()
     }
@@ -176,21 +178,29 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
         }
     }
 
-    /// Fehlende Stücke laden: zuerst das, worauf AVPlayer wartet, dann Vorrat ab der Leseposition.
+    /// Vorrat-Fenster in Stück-Nummern: ab knapp hinter der Wiedergabe bis aheadS voraus, nie mehr als maxMB.
+    private func window() -> (lo: Int, from: Int, hi: Int) {
+        var anchor = byteRate > 0 ? playPos : readPos
+        let ahead = byteRate > 0 ? Int(aheadS * byteRate) : 64 << 20
+        if abs(readPos - anchor) > ahead { anchor = readPos }   // gerade gesprungen, Position kommt gleich nach
+        let lo = max(0, min(readPos, anchor) / chunk - 1)        // 1 Stück zurück für kurzes Zurückspulen
+        let maxChunks = max(2, maxBytes / chunk - 1)
+        let hi = min((length - 1) / chunk, (anchor + ahead) / chunk, lo + maxChunks - 1)
+        return (lo, anchor / chunk, hi)
+    }
+
+    /// Fehlende Stücke laden: zuerst das, worauf AVPlayer wartet, dann Vorrat ab der Wiedergabe.
     private func pump() {
         guard !closed, length > 0 else { return }
-        var want: [Int] = []
-        for r in pending { if let d = r.dataRequest { want.append(Int(d.currentOffset) / chunk) } }
-        let ahead = byteRate > 0 ? Int(aheadS * byteRate) : 64 << 20
-        let from = max(readPos, playPos) / chunk
-        let last = min((length - 1) / chunk, (max(readPos, playPos) + min(ahead, maxBytes - 2 * chunk)) / chunk)
-        if from <= last { want.append(contentsOf: from...last) }
-        trim()
-        for i in want where running.count < parallel {
+        let w = window()
+        trim(w)
+        // AVPlayer wartet -> sofort holen (zählt nicht gegen `parallel`)
+        for r in pending { if let d = r.dataRequest { let i = Int(d.currentOffset) / chunk; if chunks[i] == nil, running[i] == nil { fetch(i) } } }
+        guard w.from <= w.hi else { return }
+        for i in w.from...w.hi {
+            if running.count >= parallel { break }
             if chunks[i] == nil, running[i] == nil { fetch(i) }
         }
-        // AVPlayer wartet auf etwas, das nicht läuft und keinen Platz bekam -> trotzdem holen
-        for r in pending { if let d = r.dataRequest { let i = Int(d.currentOffset) / chunk; if chunks[i] == nil, running[i] == nil { fetch(i) } } }
     }
 
     private func fetch(_ i: Int) {
@@ -228,18 +238,11 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate {
         t.resume()
     }
 
-    /// RAM-Grenze: erst weit hinter der Wiedergabe, dann am weitesten voraus wegwerfen.
-    private func trim() {
-        var size = chunks.values.reduce(0) { $0 + $1.count }
-        guard size > maxBytes - parallel * chunk else { return }
-        let p = min(readPos, playPos) / chunk
-        let order = chunks.keys.sorted { a, b in
-            let da = a < p ? (p - a) * 4 : a - p, db = b < p ? (p - b) * 4 : b - p
-            return da > db
-        }
-        for k in order where size > maxBytes - parallel * chunk {
-            if pending.contains(where: { r in r.dataRequest.map { d in Int(d.currentOffset) / chunk } == k }) { continue }
-            size -= chunks[k]?.count ?? 0
+    /// RAM-Grenze: alles außerhalb des Fensters weg (außer AVPlayer wartet gerade darauf). Da das Fenster
+    /// höchstens maxMB groß ist, wird nie etwas weggeworfen und gleich wieder geladen.
+    private func trim(_ w: (lo: Int, from: Int, hi: Int)) {
+        let needed = Set(pending.compactMap { r in r.dataRequest.map { d in Int(d.currentOffset) / chunk } })
+        for k in Array(chunks.keys) where (k < w.lo || k > w.hi) && !needed.contains(k) {
             chunks[k] = nil
         }
     }

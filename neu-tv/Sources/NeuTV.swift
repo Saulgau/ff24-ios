@@ -422,6 +422,7 @@ struct NeuCardFace: View {
     @State private var showVideo = false
     @AppStorage("ff24.trailerAuto") private var auto = true
     @AppStorage("ff24.trailerSound") private var sound = true
+    @EnvironmentObject var router: Router   // 2026-12-23: Trailer nie hinter dem Player weiterlaufen lassen
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -451,7 +452,7 @@ struct NeuCardFace: View {
             // Trailer läuft in der kleinen aufgeklappten Karte (nicht im großen Bild oben)
             guard auto, !item.isSeries, let t = store.web.trailers[item.id], let u = URL(string: t) else { return }
             try? await Task.sleep(nanoseconds: 700_000_000)
-            guard !Task.isCancelled, focused else { return }
+            guard !Task.isCancelled, focused, router.play == nil else { return }
             let p = AVPlayer(url: u); p.isMuted = !sound; player = p; p.play()
             for _ in 0..<30 {
                 try? await Task.sleep(nanoseconds: 250_000_000)
@@ -460,6 +461,7 @@ struct NeuCardFace: View {
             }
         }
         .onDisappear { stopTrailer() }
+        .onChange(of: router.play == nil) { free in if !free { stopTrailer() } }
     }
 
     private func stopTrailer() { player?.pause(); player = nil; showVideo = false }

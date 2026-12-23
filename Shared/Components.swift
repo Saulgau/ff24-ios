@@ -352,17 +352,27 @@ struct PosterGrid: View {
     var land = false
     var pctOf: ((Item) -> Int?)? = nil
     let open: (Item) -> Void
+    /// 2026-12-23 (Suche Apple TV): erster Treffer bekommt den Fokus nach „Suchen“
+    var focusFirst: FocusState<Bool>.Binding? = nil
     @EnvironmentObject var store: Store
     @Environment(\.screenWidth) var sw
     var body: some View {
         let cols = FF.scale > 1 ? 6 : (sw >= 600 ? 5 : 3)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10 * FF.scale), count: cols), spacing: 18 * FF.scale) {
             ForEach(items) { it in
-                Tap(action: { open(it) }) {
-                    if land { LandCard(it: it, pct: pctOf?(it)) } else { PosterCard(it: it, badge: pctOf == nil ? store.web.badge(it) : "", pct: pctOf?(it)) }
+                if let f = focusFirst, it.key == items.first?.key {
+                    cell(it).focused(f)
+                } else {
+                    cell(it)
                 }
             }
         }.padding(.horizontal, FF.pad)
+    }
+
+    private func cell(_ it: Item) -> some View {
+        Tap(action: { open(it) }) {
+            if land { LandCard(it: it, pct: pctOf?(it)) } else { PosterCard(it: it, badge: pctOf == nil ? store.web.badge(it) : "", pct: pctOf?(it)) }
+        }
     }
 }
 

@@ -14,6 +14,8 @@ struct SearchView: View {
     @State private var q = ""
     @State private var shown = ""
     @State private var allGenres = false
+    // 2026-12-23 Owner: auf dem Apple TV kam man nach der Eingabe nicht nach unten zu den Treffern
+    @FocusState private var firstHit: Bool
 
     var body: some View {
         let res = searchItems(store.web.all, shown)
@@ -24,19 +26,23 @@ struct SearchView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundColor(Color(hex: 0x6B7280))
                     TextField("", text: $q, prompt: Text("Schauspieler, Titel oder Genre").foregroundColor(Color(hex: 0x6B7280)))
-                        .font(.inter(16)).foregroundColor(FF.dark).submitLabel(.search).onSubmit { shown = q.trimmingCharacters(in: .whitespaces) }
+                        .font(.inter(16)).foregroundColor(FF.dark).submitLabel(.search).onSubmit { submit() }
                         #if !os(tvOS)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         #endif
                     if !q.isEmpty { Button("Löschen") { q = ""; shown = "" }.font(.inter(15, .semibold)).foregroundColor(Color(hex: 0x374151)) }
                 }
                 .padding(.horizontal, 18).frame(height: 52 * FF.scale).background(Capsule().fill(Color.white))
+                #if os(tvOS)
+                .focusSection()
+                #endif
 
                 if !shown.isEmpty {
                     Text("Ergebnisse").font(.inter(24, .bold)).foregroundColor(.white).padding(.top, 22).padding(.bottom, 8)
                     if res.isEmpty { Text("Keine Treffer für „\(shown)“.").font(.inter(17)).foregroundColor(FF.text2).frame(maxWidth: .infinity).padding(.vertical, 40) }
                     #if os(tvOS)
-                    PosterGrid(items: Array(res.prefix(80)), open: router.open).padding(.horizontal, -FF.pad)
+                    PosterGrid(items: Array(res.prefix(80)), open: router.open, focusFirst: $firstHit).padding(.horizontal, -FF.pad)
+                        .focusSection()
                     #else
                     ForEach(res.prefix(80)) { it in ListRow(it: it) { router.open(it) } }
                     #endif
@@ -50,6 +56,9 @@ struct SearchView: View {
                             }.buttonStyle(FocusStyle())
                         }
                     }.padding(.vertical, 16)
+                    #if os(tvOS)
+                    .focusSection()
+                    #endif
                     if !allGenres {
                         Button { allGenres = true } label: {
                             HStack(spacing: 8) { Text("Mehr anzeigen").font(.inter(15, .bold)); Image(systemName: "chevron.down") }.foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -68,6 +77,15 @@ struct SearchView: View {
         }
         .background(FF.bg.ignoresSafeArea())
         .task(id: q) { try? await Task.sleep(nanoseconds: 200_000_000); shown = q.trimmingCharacters(in: .whitespaces) }
+    }
+
+    private func submit() {
+        shown = q.trimmingCharacters(in: .whitespaces)
+        #if os(tvOS)
+        // nach „Suchen“ auf der Tastatur direkt zum ersten Treffer (Raster muss erst gebaut sein)
+        guard !searchItems(store.web.all, shown).isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { firstHit = true }
+        #endif
     }
 
     func coll(_ l: String, _ a: @escaping () -> Void) -> some View {
