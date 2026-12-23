@@ -50,7 +50,7 @@ struct TVBackdrop: View {
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.45), value: item?.key)
-        .task(id: (item?.key ?? "") + (trailer ?? "") + (auto ? "1" : "0") + (router.play == nil ? "" : "P")) {
+        .task(id: taskKey) {
             stop()
             guard auto, router.play == nil, let t = trailer, let u = URL(string: t) else { return }
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))   // schnelles Durchscrollen startet nichts
@@ -73,6 +73,14 @@ struct TVBackdrop: View {
     }
 
     private func stop() { player?.pause(); player = nil; showVideo = false }
+
+    private var taskKey: String {
+        let k: String = item?.key ?? ""
+        let t: String = trailer ?? ""
+        let a: String = auto ? "1" : "0"
+        let p: String = router.play == nil ? "" : "P"
+        return k + t + a + p
+    }
 }
 
 struct TVVideoLayer: UIViewRepresentable {

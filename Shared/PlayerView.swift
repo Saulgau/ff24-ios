@@ -995,20 +995,39 @@ final class PlayerModel: NSObject, ObservableObject {
         kickTask = Task { @MainActor [weak self] in
             for _ in 0..<100 {
                 try? await Task.sleep(nanoseconds: 150_000_000)
-                guard let self, !Task.isCancelled, let p = self.player, let it = p.currentItem, let pl = self.preloader,
-                      p.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
-                guard p.reasonForWaitingToPlay == .toMinimizeStalls || p.reasonForWaitingToPlay == .evaluatingBufferingRate else { continue }
-                let now = p.currentTime().seconds, d = it.duration.seconds
-                guard now.isFinite, d.isFinite, d > 0 else { continue }
-                let have = it.loadedTimeRanges.map(\.timeRangeValue)
-                    .first { $0.start.seconds <= now + 0.1 && ($0.start + $0.duration).seconds > now }
-                    .map { ($0.start + $0.duration).seconds - now } ?? 0
-                let reserve = pl.bufferedEnd(pos: now, dur: d) - now
-                if have >= RemoteCfg.num("player.preload.kickS", 3) && (reserve >= RemoteCfg.num("player.preload.kickReserveS", 15) || now + reserve >= d - 1) {
-                    p.playImmediately(atRate: self.speed); return
-                }
+                guard let self, !Task.isCancelled else { return }
+                if self.kickCheck() { return }
             }
         }
+    }
+
+    /// true = fertig (losgespielt oder nichts mehr zu tun)
+    private func kickCheck() -> Bool {
+        guard let p = player, let it = p.currentItem, let pl = preloader else { return true }
+        guard p.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return true }
+        let why = p.reasonForWaitingToPlay
+        guard why == .toMinimizeStalls || why == .evaluatingBufferingRate else { return false }
+        let now: Double = p.currentTime().seconds
+        let d: Double = it.duration.seconds
+        guard now.isFinite, d.isFinite, d > 0 else { return false }
+        let have: Double = loadedAhead(it, now)
+        let reserve: Double = pl.bufferedEnd(pos: now, dur: d) - now
+        let needHave: Double = RemoteCfg.num("player.preload.kickS", 3)
+        let needReserve: Double = RemoteCfg.num("player.preload.kickReserveS", 15)
+        guard have >= needHave, reserve >= needReserve || now + reserve >= d - 1 else { return false }
+        p.playImmediately(atRate: speed)
+        return true
+    }
+
+    /// Sekunden, die AVPlayer ab `now` selbst geladen hat
+    private func loadedAhead(_ it: AVPlayerItem, _ now: Double) -> Double {
+        for v in it.loadedTimeRanges {
+            let r: CMTimeRange = v.timeRangeValue
+            let st: Double = r.start.seconds
+            let en: Double = (r.start + r.duration).seconds
+            if st <= now + 0.1 && en > now { return en - now }
+        }
+        return 0
     }
 
     private func tick(_ t: Double) {
@@ -1022,8 +1041,8 @@ final class PlayerModel: NSObject, ObservableObject {
             let d = it.duration.seconds
             if d.isFinite && d > 0 { dur = d }
             // Bereich um die aktuelle Stelle (nach Sprüngen gibt es mehrere)
-            if let r = it.loadedTimeRanges.map(\.timeRangeValue).first(where: { $0.start.seconds <= t + 0.5 && ($0.start + $0.duration).seconds >= t })
-                ?? it.loadedTimeRanges.first?.timeRangeValue { buffered = (r.start + r.duration).seconds }
+            let ahead = loadedAhead(it, t)
+            if ahead > 0 { buffered = t + ahead } else if let r = it.loadedTimeRanges.first?.timeRangeValue { buffered = (r.start + r.duration).seconds }
             if let pl = preloader, dur > 0 { pl.update(pos: t, dur: dur); buffered = max(buffered, pl.bufferedEnd(pos: t, dur: dur)) }
         }
         // Forced-Untertitel
