@@ -299,14 +299,15 @@ struct HeroImage4TV: View {
                 V4.bg
                 ZStack {
                     let main = it.hero.isEmpty ? it.card : it.hero
-                    Img(url: main, fallback: it.card != main ? it.card : "", mode: .fit, align: .trailing).id(it.key).transition(.opacity)
+                    Img(url: main, fallback: it.card != main ? it.card : "", mode: .fit, align: .topTrailing).id(it.key).transition(.opacity)
                     Trailer4(url: trailer, active: active)
                     LinearGradient(stops: [.init(color: V4.bg, location: 0), .init(color: V4.bg.opacity(0.55), location: 0.38), .init(color: .clear, location: 0.6)],
                                    startPoint: .leading, endPoint: .trailing)
                     LinearGradient(stops: [.init(color: .clear, location: 0.78), .init(color: V4.bg.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
                 }
-                .frame(width: w, height: g.size.height)
+                .frame(width: w, height: min(g.size.height, w * 9 / 16), alignment: .top)
             }
+            .frame(width: g.size.width, height: g.size.height, alignment: .topTrailing)
         }
         .animation(.easeInOut(duration: 0.22), value: it.key)
     }
