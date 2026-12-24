@@ -6,7 +6,8 @@ import AVFoundation
 // jedem Sprung mit vielen 64-KB-Anfragen nacheinander (je 0,1–0,4 s von der Storage Box). Dieser Vorlader holt die
 // MP4 selbst in großen Stücken (Range), hält echten Vorrat im RAM und beliefert AVPlayer daraus
 // (AVAssetResourceLoader, eigenes URL-Schema). Nur Client-Seite, Server unverändert.
-// Remote-Schalter (app-config.json): player.preload.on, .chunkMB (4), .aheadS (300), .maxMB (300), .parallel (1)
+// Remote-Schalter (app-config.json): player.preload.on, .chunkMB (4), .aheadS (300), .maxMB (300), .parallel (1),
+// .newestOnly (true), .keepSpare (true) – beide 2026-12-24, false = Verhalten von Build 32 ohne neue App
 // Owner: darf bei mehreren Zuschauern nichts kaputt machen -> nur 1 Vorlade-Anfrage je Gerät (+ dringende),
 // danach zieht es nur so schnell nach, wie geschaut wird (Langzeit-Last wie vorher).
 // Start: Unsere MP4s haben vorne eine 3–8 MB große Inhaltsangabe (moov), ohne die AVPlayer kein Bild zeigt →
@@ -21,6 +22,8 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDe
     private let aheadS: Double
     private let maxBytes: Int
     private let parallel: Int
+    private let newestOnly: Bool     // Fenster nur nach neuester Anfrage statt nach jeder (gegen Hin-und-her-Laden)
+    private let keepSpare: Bool      // Stücke außerhalb des Fensters bis maxMB behalten statt sofort wegwerfen
     private var session: URLSession!
 
     // Zustand nur auf `queue`
@@ -33,7 +36,8 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDe
     private var fails: [Int: Int] = [:]
     private var pending: [AVAssetResourceLoadingRequest] = []
     private var infoWaiting: [AVAssetResourceLoadingRequest] = []
-    private var readPos = 0          // wo AVPlayer gerade liest
+    private var readPos = 0          // wo AVPlayer zuletzt angefragt hat (nur die neueste Anfrage)
+    private var newest: AVAssetResourceLoadingRequest?   // neueste AVPlayer-Anfrage (nach Sprung = neue Stelle)
     private var playPos = 0          // Byte-Schätzung der Wiedergabeposition
     private var byteRate = 0.0       // Bytes pro Sekunde (aus Dauer)
     private var headEnd = 0          // Ende der Inhaltsangabe (moov), 0 = noch unbekannt
@@ -47,6 +51,8 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDe
         let bigRAM = ProcessInfo.processInfo.physicalMemory > UInt64(3) << 30
         maxBytes = max(64, Int(RemoteCfg.num(bigRAM ? "player.preload.maxMB" : "player.preload.maxMBsmall", bigRAM ? 300 : 150))) << 20
         parallel = max(1, min(4, Int(RemoteCfg.num("player.preload.parallel", 1))))
+        newestOnly = RemoteCfg.bool("player.preload.newestOnly", true)
+        keepSpare = RemoteCfg.bool("player.preload.keepSpare", true)
         super.init()
         let c = URLSessionConfiguration.default
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -102,7 +108,7 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDe
             self.running.removeAll(); self.taskChunk.removeAll(); self.chunks.removeAll(); self.partial.removeAll()
             self.pending.forEach { if !$0.isFinished { $0.finishLoading(with: URLError(.cancelled)) } }
             self.infoWaiting.forEach { if !$0.isFinished { $0.finishLoading(with: URLError(.cancelled)) } }
-            self.pending.removeAll(); self.infoWaiting.removeAll()
+            self.pending.removeAll(); self.infoWaiting.removeAll(); self.newest = nil
             self.session.invalidateAndCancel()   // löst auch den Verweis Session -> Vorlader
         }
     }
@@ -195,6 +201,7 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDe
         }
         guard let d = r.dataRequest else { r.finishLoading(); return }
         readPos = Int(d.currentOffset != 0 ? d.currentOffset : d.requestedOffset)
+        newest = r
         pending.append(r)
         serve()
         pump()
@@ -239,7 +246,10 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDe
                 off = upto
             }
             if off >= end { r.finishLoading(); return true }
-            readPos = off
+            // 2026-12-24 (84m, Build 32): AVPlayer hält zusätzlich alte Anfragen weit hinter der Wiedergabe offen.
+            // Früher setzte JEDE Anfrage readPos -> Fenster sprang zum Anfang und zurück, trim() warf den Vorrat
+            // weg, Stücke wurden bis zu 26x geladen (3,9 GB in 9 Min). Jetzt zählt nur die neueste Anfrage.
+            if !newestOnly || r === newest { readPos = off }
             return false
         }
     }
@@ -262,10 +272,11 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDe
         trim(w)
         // AVPlayer wartet -> sofort holen (zählt nicht gegen `parallel`), das folgende Stück gleich mit,
         // damit es nach einem Sprung ohne Pause weitergeht
+        // ältere Nebenanfragen bekommen nur das eine Stück, auf das sie gerade warten
         for r in pending {
             guard let d = r.dataRequest else { continue }
             let i = Int(d.currentOffset) / chunk
-            for k in [i, i + 1] where k <= (length - 1) / chunk && chunks[k] == nil && running[k] == nil { fetch(k) }
+            for k in (!newestOnly || r === newest ? [i, i + 1] : [i]) where k <= (length - 1) / chunk && chunks[k] == nil && running[k] == nil { fetch(k) }
         }
         guard w.from <= w.hi else { return }
         for i in w.from...w.hi {
@@ -289,13 +300,20 @@ final class Preloader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDe
         t.resume()
     }
 
-    /// RAM-Grenze: alles außerhalb des Fensters weg (außer AVPlayer wartet gerade darauf). Da das Fenster
-    /// höchstens maxMB groß ist, wird nie etwas weggeworfen und gleich wieder geladen.
+    /// RAM-Grenze: Fenster, wartende Stücke und Inhaltsangabe bleiben immer. Andere Stücke (z. B. für
+    /// Nebenanfragen von AVPlayer) bleiben auch, solange insgesamt höchstens maxMB im RAM liegen; erst
+    /// darüber fliegt das am weitesten von der Wiedergabe entfernte Stück zuerst raus. So wird nichts
+    /// weggeworfen, was gleich wieder gebraucht und neu geladen würde.
     private func trim(_ w: (lo: Int, from: Int, hi: Int)) {
+        let maxChunks = keepSpare ? max(2, maxBytes / chunk) : 0
+        guard chunks.count > maxChunks else { return }
         let needed = Set(pending.compactMap { r in r.dataRequest.map { d in Int(d.currentOffset) / chunk } })
         let head = headEnd > 0 ? (headEnd - 1) / chunk : -1   // Inhaltsangabe behalten (AVPlayer liest sie evtl. erneut)
-        for k in Array(chunks.keys) where (k < w.lo || k > w.hi) && !needed.contains(k) && k > head {
-            chunks[k] = nil
+        let spare = chunks.keys.filter { k in (k < w.lo || k > w.hi) && !needed.contains(k) && k > head }
+            .sorted { a, b in abs(a - w.from) > abs(b - w.from) }
+        var n = chunks.count
+        for k in spare where n > maxChunks {
+            chunks[k] = nil; n -= 1
         }
     }
 }
