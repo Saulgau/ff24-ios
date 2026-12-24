@@ -29,14 +29,36 @@ jobs:
         continue-on-error: true
         run: |
           xcodebuild -project FilmFrei24.xcodeproj -scheme FilmFrei24TV -sdk appletvos -configuration Release \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build-tvos.log | grep -E 'error:|BUILD' ; test ${PIPESTATUS[0]} -eq 0
           mkdir -p out/Payload && cp -r build/Build/Products/Release-appletvos/FilmFrei24TV.app out/Payload/
           (cd out && zip -qr FilmFrei24-AppleTV.ipa Payload && rm -rf Payload)
+      - name: LGPL-Paket zum Neu-Linken (Objektdateien der App + Link-Befehl)
+        if: always()
+        run: |
+          mkdir -p relink
+          for plat in iphoneos appletvos; do
+            d=relink/$plat; mkdir -p $d/objects
+            find build/Build/Intermediates.noindex -path "*Release-$plat*" \( -name '*.o' -o -name '*.LinkFileList' -o -name '*.swiftmodule' \) -exec cp {} $d/objects/ \; 2>/dev/null || true
+          done
+          grep -h -A3 '^Ld ' build-ios.log > relink/iphoneos/link-command.txt || true
+          grep -h -A3 '^Ld ' build-tvos.log > relink/appletvos/link-command.txt || true
+          cp -r Resources/Lizenzen relink/Lizenzen
+          cat > relink/LIESMICH.txt <<'TXT'
+          FilmFrei24 – Dateien zum Neu-Linken (LGPL-3.0, Abschnitt 4 d 0)
+          Die App linkt MPVKit.xcframework (libmpv, FFmpeg u. a., LGPL-3.0-or-later) statisch.
+          Hier liegen die Objektdateien der App (objects/) und der verwendete Link-Befehl
+          (link-command.txt) fuer iOS (iphoneos) und tvOS (appletvos). Mit einer selbst gebauten
+          oder veraenderten MPVKit.xcframework (Quellcode + Build-Skripte:
+          https://github.com/streamyfin/MPVKit, Tag 1.1.1-av1) kann die App so neu gelinkt,
+          neu signiert (z. B. Sideloadly) und installiert werden.
+          TXT
+          (cd relink && zip -qr ../out/FilmFrei24-LGPL-Neu-Linken.zip .)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: FilmFrei24-IPAs
           path: |
             out/*.ipa
+            out/*.zip
             build-ios.log
           if-no-files-found: ignore
