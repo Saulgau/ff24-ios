@@ -21,7 +21,7 @@ struct DetailView: View {
             if RemoteCfg.bool("ui.v4", true) { Detail4TV(it: it) } else { TVDetail(it: it) }
             #endif
             #else
-            content(it)
+            if RemoteCfg.bool("ui.v4", true) { PhoneDetail4(it: it) } else { content(it) }
             #endif
         }
         else { VStack { SubHead(title: ""); if store.web.isEmpty { Loading() } else { EmptyState(title: "", text: "Titel nicht gefunden.") }; Spacer() }.background(FF.bg.ignoresSafeArea()) }

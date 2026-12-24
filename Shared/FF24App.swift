@@ -50,7 +50,7 @@ final class Router: ObservableObject {
             #if os(tvOS)
             switchTab(r)
             #else
-            list(r)
+            if RemoteCfg.bool("ui.v4", true) { switchTab(r) } else { list(r) }
             #endif
         case "weiterschauen": go(.cont)
         case "support":
@@ -249,6 +249,15 @@ struct Root: View {
         .toast($router.toast)
         .onOpenURL { u in Task { await router.deep(u) } }
         #else
+        if RemoteCfg.bool("ui.v4", true) {
+            // 2026-12-24 Owner: iPhone/iPad genau wie die neue Android-Handy-Oberfläche (Phone4.swift)
+            stack { PhoneRoot4() }
+            .background(P4.bg.ignoresSafeArea())
+            .overlay(SnowOverlay())
+            .fullScreenCover(item: $router.play) { PlayerView(req: $0) }
+            .toast($router.toast)
+            .onOpenURL { _ in }
+        } else {
         ZStack(alignment: .bottom) {
             stack {
                 switch router.tab {
@@ -283,6 +292,7 @@ struct Root: View {
         .sheet(item: $router.menuFor) { ContinueMenu(it: $0).presentationDetents([.height(260)]) }
         .toast($router.toast)
         .onOpenURL { _ in }   // filmfrei24://login läuft über ASWebAuthenticationSession
+        }
         #endif
     }
 
