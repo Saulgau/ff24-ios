@@ -51,7 +51,7 @@ struct PhoneRoot4: View {
                 default: PhoneHome4(kind: "home")
                 }
             }
-            if router.path.isEmpty { TabBar4() }
+            if router.path.isEmpty && router.tab != "clips" { TabBar4() }
         }
         .background(P4.bg.ignoresSafeArea())
     }
@@ -60,29 +60,32 @@ struct PhoneRoot4: View {
 struct TabBar4: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
+    @ObservedObject private var kids = Kids.shared
     var body: some View {
-        let active = ["clips", "suche", "mein"].contains(router.tab) ? router.tab : (["konto", "nachrichten", "downloads", "kinder", "wuensche"].contains(router.tab) ? "mein" : "home")
-        HStack(spacing: 0) {
-            tab("home", "house.fill", "Start", active)
-            tab("clips", "play.rectangle.on.rectangle", "Clips", active)
-            tab("suche", "magnifyingglass", "Suche", active)
-            tab("mein", nil, "Mein FF24", active)
+        // Owner 2026-12-24: richtige Leiste (nicht durchsichtig über dem Inhalt), Start · Suche · Wünsche · Mein FF24, keine Clips
+        let active = ["suche", "wuensche", "mein"].contains(router.tab) ? router.tab : (["konto", "nachrichten", "downloads", "kinder"].contains(router.tab) ? "mein" : "home")
+        VStack(spacing: 0) {
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
+            HStack(spacing: 0) {
+                tab("home", "house.fill", "Start", active)
+                tab("suche", "magnifyingglass", "Suche", active)
+                if !kids.on { tab("wuensche", "star.fill", "Wünsche", active) }
+                tab("mein", nil, "Mein FF24", active)
+            }
+            .padding(.top, 8).padding(.bottom, 2)
         }
-        .padding(.top, 14).padding(.bottom, 4)
-        .background(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: P4.bg.opacity(0.92), location: 0.35), .init(color: P4.bg, location: 1)],
-                                   startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .bottom))
+        .background(P4.bg.opacity(0.94).background(.ultraThinMaterial).ignoresSafeArea(edges: .bottom))
     }
     private func tab(_ r: String, _ ic: String?, _ label: String, _ active: String) -> some View {
         let on = r == active
         return Button { router.switchTab(r) } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 16).fill(on ? Color.white.opacity(0.14) : .clear).frame(width: 58, height: 32)
-                    if let ic { Image(systemName: ic).font(.system(size: 21, weight: .medium)).foregroundColor(on ? .white : P4.text2) }
-                    else { Avatar(user: store.user, size: 26).overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white, lineWidth: on ? 2 : 0)) }
-                }
+                    if let ic { Image(systemName: ic).font(.system(size: 21, weight: on ? .semibold : .regular)).foregroundColor(on ? P4.primary : P4.text2) }
+                    else { Avatar(user: store.user, size: 26).overlay(Circle().stroke(on ? P4.primary : .clear, lineWidth: 2)) }
+                }.frame(height: 28)
                 Text(label).font(.inter(11, on ? .bold : .medium)).foregroundColor(on ? .white : P4.text2)
-            }.frame(maxWidth: .infinity)
+            }.frame(maxWidth: .infinity).contentShape(Rectangle())
         }.buttonStyle(PressStyle())
     }
 }
@@ -264,6 +267,8 @@ struct ContCard4: View {
             ZStack(alignment: .bottomLeading) {
                 P4.surface
                 Img(url: it.card.isEmpty ? it.hero : it.card, fallback: it.poster)
+                LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black.opacity(0.7), location: 1)], startPoint: .top, endPoint: .bottom)
+                LogoOrTitle(it: it, size: 12).frame(width: 80, height: 26, alignment: .bottomLeading).padding(.leading, 7).padding(.bottom, 8)
                 ZStack { Circle().fill(Color.black.opacity(0.55)); Circle().stroke(Color.white, lineWidth: 1.5); Image(systemName: "play.fill").font(.system(size: 15)).foregroundColor(.white) }
                     .frame(width: 38, height: 38).frame(maxWidth: .infinity, maxHeight: .infinity)
                 ZStack(alignment: .leading) {
@@ -280,7 +285,7 @@ struct ContCard4: View {
                 Button(action: onMenu) { Image(systemName: "ellipsis").rotationEffect(.degrees(90)).foregroundColor(P4.text2).frame(width: 28, height: 28) }
             }.padding(.leading, 8).padding(.vertical, 4)
         }
-        .frame(width: 150)
+        .frame(width: 168)
         .background(RoundedRectangle(cornerRadius: 8).fill(P4.surface))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .onLongPressGesture { onMenu() }
@@ -575,7 +580,13 @@ struct PhoneSearch4: View {
                 LazyVStack(spacing: 8) {
                     ForEach(top, id: \.key) { it in
                         HStack(spacing: 12) {
-                            Img(url: it.card.isEmpty ? it.hero : it.card, fallback: it.poster).frame(width: 146, height: 82).background(P4.surface)
+                            ZStack(alignment: .bottomLeading) {
+                                P4.surface
+                                Img(url: it.card.isEmpty ? it.hero : it.card, fallback: it.poster)
+                                LinearGradient(stops: [.init(color: .clear, location: 0.4), .init(color: .black.opacity(0.7), location: 1)], startPoint: .top, endPoint: .bottom)
+                                LogoOrTitle(it: it, size: 12).frame(width: 84, height: 28, alignment: .bottomLeading).padding(6)
+                            }
+                            .frame(width: 146, height: 82).clipShape(RoundedRectangle(cornerRadius: 6))
                             Text(it.title).font(.inter(15, .semibold)).foregroundColor(.white).lineLimit(2)
                             Spacer()
                             Button { router.playItem(it) } label: {
@@ -678,6 +689,12 @@ struct PhoneDetail4: View {
                 ZStack(alignment: .topLeading) {
                     Color.black
                     Img(url: it.hero.isEmpty ? it.card : it.hero, fallback: it.poster)
+                    LinearGradient(stops: [.init(color: .black.opacity(0.45), location: 0), .init(color: .clear, location: 0.3),
+                                           .init(color: .clear, location: 0.55), .init(color: P4.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+                    // Owner 2026-12-24: Logo statt reinem Titeltext
+                    LogoOrTitle(it: it, size: 26).frame(width: 230, height: 84, alignment: .bottomLeading)
+                        .padding(.leading, 16).padding(.bottom, 10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     BackButton().padding(8).padding(.top, 44)
                 }
                 .aspectRatio(16 / 9, contentMode: .fit)
@@ -706,8 +723,7 @@ struct PhoneDetail4: View {
         let lp = store.last(it)
         let started = it.soon == 0 && lp != nil && (it.isSeries || (lp!.pct > 0 && lp!.pct < 95)) && lp!.pos > 10
         return VStack(alignment: .leading, spacing: 0) {
-            Text(it.title).font(.inter(24, .heavy)).foregroundColor(.white).padding(.top, 4)
-            Text(metaParts4p(it).joined(separator: "  •  ")).font(.inter(13, .medium)).foregroundColor(P4.text2).padding(.top, 6)
+            Text(metaParts4p(it).joined(separator: "  •  ")).font(.inter(13, .medium)).foregroundColor(P4.text2).padding(.top, 8)
             if store.web.isTop(it) { Text("Nr. \(store.web.rank(it) + 1) in Deutschland heute").font(.inter(14, .bold)).foregroundColor(.white).padding(.top, 8) }
             PBtn4(label: store.playLabel(it), icon: "play.fill", white: true) { router.playItem(it) }.padding(.top, 12)
             if started { PBtn4(label: it.isSeries ? "Folge von vorne" : "Von vorne starten", icon: "arrow.counterclockwise", white: false) { router.playFromStart(it) }.padding(.top, 8) }

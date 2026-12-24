@@ -142,7 +142,7 @@ struct TV4Shell<Content: View>: View {
                 railItem(x.id, x.label, x.icon)
             }
         }
-        .padding(.top, 40).padding(.bottom, 40).padding(.leading, 24).padding(.trailing, 16)
+        .padding(.top, 40).padding(.bottom, 40).padding(.leading, 20).padding(.trailing, 20)
         .frame(width: open ? V4.railOpen : V4.rail, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
         .background((open ? V4.sheet : V4.bg).ignoresSafeArea())
@@ -158,23 +158,25 @@ struct TV4Shell<Content: View>: View {
         let f = rail == id
         let kidsOn = id == "kinder" && kids.on
         let c: Color = kidsOn ? V4.red : ((on || f) ? V4.text : V4.text2)
+        // Owner 2026-12-24: ausgewählter Punkt als sauberes Quadrat (zu: 60 × 60, Ring außen), offen als Zeile
+        let tint: Color = on && !f ? V4.primary.opacity(0.16) : .clear
         return Button {
             if !on { router.switchTab(id) }   // auf der Detailseite: zurück zur gewählten Seite
         } label: {
             HStack(spacing: 20) {
                 Group {
                     if id == "konto" && store.user != nil { Avatar(user: store.user, size: 40) }
-                    else { Image(systemName: icon).font(.system(size: 32, weight: .medium)).foregroundColor(c) }
-                }.frame(width: 40, height: 40)
-                if open { Text(label).font(f4(18, on ? .bold : .semibold)).foregroundColor(c).lineLimit(1).fixedSize() }
-                Spacer(minLength: 0)
-                if on && !open { Capsule().fill(V4.primary).frame(width: 6, height: 28) }
+                    else { Image(systemName: icon).font(.system(size: 30, weight: .medium)).foregroundColor(on && !kidsOn ? V4.primary : c) }
+                }.frame(width: 60, height: 60)
+                if open {
+                    Text(label).font(f4(18, on ? .bold : .semibold)).foregroundColor(c).lineLimit(1).fixedSize()
+                    Spacer(minLength: 0)
+                }
             }
-            .padding(.leading, 18).frame(height: 72)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(on && !f ? 0.10 : 0)))
+            .frame(width: open ? V4.railOpen - 52 : 60, height: 60, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14).fill(tint))
         }
-        .buttonStyle(Ring4(radius: 12))
+        .buttonStyle(Ring4(radius: 14))
         .focused($rail, equals: id)
         .onMoveCommand { d in if d == .right { back += 1 } }
     }
@@ -308,6 +310,42 @@ struct HeroImage4TV: View {
                 .frame(width: w, height: min(g.size.height, w * 9 / 16), alignment: .top)
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topTrailing)
+        }
+        .animation(.easeInOut(duration: 0.22), value: it.key)
+    }
+}
+
+/// Detailseite (Owner 2026-12-24): bildschirmfüllend ohne schwarze Balken – dahinter dasselbe Bild groß und weich
+/// verschwommen, darüber das ganze Bild (nie angeschnitten) mit weich ausgeblendeten Rändern.
+struct HeroFull4TV: View {
+    let it: Item
+    var trailer: String? = nil
+    var active = false
+    var body: some View {
+        let main = it.hero.isEmpty ? it.card : it.hero
+        GeometryReader { g in
+            let w = min(g.size.width, g.size.height * 16 / 9)
+            let h = w * 9 / 16
+            ZStack(alignment: .topTrailing) {
+                Img(url: main, fallback: it.card != main ? it.card : "").blur(radius: 60).opacity(0.55)
+                    .frame(width: g.size.width, height: g.size.height).clipped()
+                V4.bg.opacity(0.35)
+                ZStack {
+                    Img(url: main, fallback: it.card != main ? it.card : "", mode: .fit, align: .topTrailing)
+                    Trailer4(url: trailer, active: active)
+                }
+                .frame(width: w, height: h)
+                .mask(
+                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
+                                           .init(color: .black, location: 1)], startPoint: .leading, endPoint: .trailing)
+                        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.82),
+                                                     .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                )
+                LinearGradient(stops: [.init(color: V4.bg, location: 0), .init(color: V4.bg.opacity(0.6), location: 0.35), .init(color: .clear, location: 0.62)],
+                               startPoint: .leading, endPoint: .trailing)
+                LinearGradient(stops: [.init(color: .clear, location: 0.6), .init(color: V4.bg.opacity(0.9), location: 1)], startPoint: .top, endPoint: .bottom)
+            }
+            .id(it.key)
         }
         .animation(.easeInOut(duration: 0.22), value: it.key)
     }
@@ -626,7 +664,7 @@ struct Detail4TVPage: View {
     var body: some View {
         let trailer = it.isSeries ? nil : store.web.trailers[it.id]
         ZStack(alignment: .topLeading) {
-            HeroImage4TV(it: it, trailer: trailer, active: section == 0).ignoresSafeArea()
+            HeroFull4TV(it: it, trailer: trailer, active: section == 0).ignoresSafeArea()
             ScrollViewReader { sp in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
