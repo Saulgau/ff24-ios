@@ -15,7 +15,11 @@ struct DetailView: View {
     var body: some View {
         if let it = store.web.by[key] {
             #if os(tvOS)
+            #if FF24NEU
             TVDetail(it: it)
+            #else
+            if RemoteCfg.bool("ui.v4", true) { Detail4TV(it: it) } else { TVDetail(it: it) }
+            #endif
             #else
             content(it)
             #endif

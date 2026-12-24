@@ -320,8 +320,15 @@ struct PlayerOverlay: View {
 
     var topBar: some View {
         HStack(spacing: L.topGap) {
-            // 2026-10-23 User: am Fernseher kein ✕ (Zurück-Taste der Fernbedienung)
-            if !L.tv {
+            // 2026-12-24 Owner: wie Android TV – oben links Zurück (Fernseher) bzw. ✕ (iPhone/iPad), daneben der Titel
+            if L.tv {
+                topBtn(.close, "Zurück") { Image(systemName: "chevron.left").font(.system(size: L.topIcon * 0.8, weight: .semibold)) } action: { m.onClose?() }
+                    .padding(.leading, -10 * k)
+                if let i = m.info {
+                    Text(i.title + (i.type == "s" && !i.sub.isEmpty ? " · " + i.sub : "")).font(pf(30, .semibold)).foregroundColor(.white)
+                        .lineLimit(1).truncationMode(.tail).padding(.leading, 6).allowsHitTesting(false)
+                }
+            } else {
                 topBtn(.close, "Schließen") { WebIcon.x.frame(width: L.topIcon, height: L.topIcon) } action: { m.onClose?() }
                     .padding(.leading, -10 * k)
             }
@@ -347,7 +354,7 @@ struct PlayerOverlay: View {
     func nextPill(_ n: (season: Int, ep: Int, title: String, thumb: String)) -> some View {
         let f = key && m.focus == .next
         return HStack(spacing: 8 * k) {
-            Text("Nächste Folge").font(pf(L.btnFont, .semibold)).lineLimit(1).fixedSize()
+            Text(m.nextLabel).font(pf(L.btnFont, .semibold)).lineLimit(1).fixedSize()
             WebIcon.next.frame(width: L.btnIcon, height: L.btnIcon)
         }.foregroundColor(f ? FF.dark : .white)
             .padding(.horizontal, (L.tv ? 30 : (L.phone ? 18 : 24)) * k).frame(height: L.btnH)
@@ -407,8 +414,9 @@ struct PlayerOverlay: View {
 
     /// 2026-10-22 User: nur Knopf „Nächste Folge“, ohne Infos/Bild zur Folge; Countdown am Ende als Füllung.
     var nextButton: some View {
-        let label = m.countdown >= 0 ? "Nächste Folge in \(m.countdown)" : "Nächste Folge"
-        let prog: Double? = m.countdown >= 0 ? Double(5 - m.countdown) / 5 : nil
+        let n = Double(m.autoNextSeconds)
+        let label = m.countdown >= 0 ? "\(m.nextLabel) in \(m.countdown)" : m.nextLabel
+        let prog: Double? = m.countdown >= 0 ? (n - Double(m.countdown)) / n : nil
         return whiteButton(label, icon: WebIcon.next, focused: m.focus == .nextGo && (key || !m.visible), progress: prog) { m.playNext() }
     }
 }
@@ -1055,13 +1063,14 @@ final class PlayerModel: NSObject, ObservableObject {
         else if let iv = i.intro, t >= iv.0, t < iv.1 - 1 { showSkip = true; skipLabel = "Intro überspringen"; skipTo = iv.1 }
         else { showSkip = false }
         // Knopf erscheint -> Fokus darauf, OK drückt ihn (nicht Pause)
-        if showSkip && !wasSkip && (!visible || focus == .play || focus == .next) { focus = .skip }
+        // Owner 2026-12-24: erscheint der Knopf, ist er immer ausgewählt (OK drückt ihn) – außer man spult gerade oder ein Menü ist offen
+        if showSkip && !wasSkip && (!visible || (scrub == nil && sheet == .none)) { focus = .skip }
         if !showSkip && focus == .skip { focus = .play }
         if i.next != nil, dur > 120 {
             let creditsAt = i.credits ?? (dur - 25)
             let inCredits = t >= creditsAt
             if inCredits && !showNext && !nextDismissed {
-                showNext = true; if !visible || focus == .play || focus == .skip || focus == .next { focus = .nextGo }
+                showNext = true; if !visible || (scrub == nil && sheet == .none) { focus = .nextGo }
                 if playing { startCountdown() }
             }
             if !inCredits {
@@ -1100,9 +1109,16 @@ final class PlayerModel: NSObject, ObservableObject {
 
     func stopCountdown() { nextTimer?.invalidate(); nextTimer = nil; countdown = -1 }
 
+    /// 2026-12-24 Owner: letzte Folge einer Staffel → „Nächste Staffel“, 10 s Countdown (sonst „Nächste Folge“, 5 s)
+    var nextSeason: Bool { if let n = info?.next, let s = info?.season { return n.season != s }; return false }
+    var nextLabel: String { nextSeason ? "Nächste Staffel" : "Nächste Folge" }
+    var autoNextSeconds: Int {
+        max(1, Int(nextSeason ? RemoteCfg.num("player.autoNextSeasonSeconds", 10) : RemoteCfg.num("player.autoNextSeconds", 5)))
+    }
+
     private func startCountdown() {
         guard countdown < 0, info?.next != nil else { return }
-        countdown = max(1, Int(RemoteCfg.num("player.autoNextSeconds", 5)))
+        countdown = autoNextSeconds
         nextTimer?.invalidate()
         nextTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] tm in
             Task { @MainActor in

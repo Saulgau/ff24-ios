@@ -217,6 +217,10 @@ struct Root: View {
         // Fernseher: Reiter oben (tvOS-Standard), Detailseiten legen sich darüber
         // 2026-10-20: eigene Fernseh-Oberfläche (Prime-Aufbau im FF24-Design) statt System-Reitern
         stack {
+            if RemoteCfg.bool("ui.v4", true) {
+                // 2026-12-24 Owner: Apple TV genau wie die neue Android-TV-Oberfläche (TV4.swift)
+                TV4Root()
+            } else {
             switch router.tab {
             case "filme": TVHome(kind: "filme")
             case "serien": TVHome(kind: "serien")
@@ -236,6 +240,7 @@ struct Root: View {
                         }
                     }.padding(.top, 10)
                 }
+            }
             }
         }
         .background(FF.bg.ignoresSafeArea())
