@@ -24,6 +24,7 @@ struct PlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let p = m.player { VideoSurface(player: p, model: m).ignoresSafeArea() }
+            else if let e = m.mpv { MPVSurface(engine: e).ignoresSafeArea() }   // 2026-12-24 libmpv (Variante A)
             #if os(tvOS)
             if m.error == nil && !report { RemoteCatcher(m: m).ignoresSafeArea() }
             #endif
@@ -39,9 +40,9 @@ struct PlayerView: View {
                         }.frame(maxWidth: .infinity).allowsHitTesting(false)
                     }
                     #if os(tvOS) && FF24NEU
-                    NeuPlayerOverlay(m: m, onReport: { m.player?.pause(); report = true })
+                    NeuPlayerOverlay(m: m, onReport: { m.pauseNow(); report = true })
                     #else
-                    PlayerOverlay(m: m, L: L, onReport: { m.player?.pause(); report = true })
+                    PlayerOverlay(m: m, L: L, onReport: { m.pauseNow(); report = true })
                     #endif
                     if let e = m.error {
                         VStack(spacing: 16) {
@@ -68,7 +69,7 @@ struct PlayerView: View {
         .onAppear { Orientation.landscape(true); StatusBar.hidden(true) }
         .onDisappear { m.stop(); Orientation.landscape(false); StatusBar.hidden(false) }
         .sheet(isPresented: $report) {
-            ReportSheet(title: (m.info?.title ?? "") + ((m.info?.sub).map { " – \($0)" } ?? ""), url: reportURL, pos: m.player?.currentTime().seconds ?? 0)
+            ReportSheet(title: (m.info?.title ?? "") + ((m.info?.sub).map { " – \($0)" } ?? ""), url: reportURL, pos: m.currentSeconds)
         }
     }
 
@@ -764,6 +765,10 @@ struct RemoteCatcher: UIViewRepresentable {
 @MainActor
 final class PlayerModel: NSObject, ObservableObject {
     @Published var player: AVPlayer?
+    /// 2026-12-24 Owner Variante A: libmpv-Wiedergabe (MPVEngine.swift); AVPlayer nur noch für AirPlay und als Rückfall
+    @Published var mpv: MPVEngine?
+    private var mpvTimer: Timer?
+    private var forceAV = false
     @Published var info: PlayInfo?
     @Published var cue = ""
     @Published var loading = true
@@ -838,7 +843,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if args.contains("player-tempo") { debugHold = true; openSheet(.speed) }
         if args.contains("player-ut") { debugHold = true; openSheet(.ccau) }
         if args.contains("player-fsk") { debugHold = true; rating = true; ratingUntil = .distantFuture }
-        if args.contains("player-pause") { player?.pause() }
+        if args.contains("player-pause") { pauseNow() }
         if args.contains("player-ende"), let i = info { seekTo((i.credits ?? (dur - 25)) + 0.5) }
     }
 
@@ -891,6 +896,12 @@ final class PlayerModel: NSObject, ObservableObject {
         sendStats()
         statsTitle = title; statsKind = url.contains(".m3u8") ? "hls" : (u.isFileURL ? "download" : "mp4")
         preloader?.close(); preloader = nil
+        mpvTimer?.invalidate(); mpvTimer = nil
+        mpv?.close(); mpv = nil
+        if useMPV(u), let e = MPVEngine(url: u, start: start > 5 ? start : 0, userAgent: Self.mpvAgent) {
+            startMPV(e, url: url, title: title, poster: poster, start: start)
+            return
+        }
         #if os(tvOS)
         // 2026-12-23 Owner: Apple TV soll wirklich vorladen – MP4 über eigenen Vorlader (Shared/Preloader.swift),
         // abschaltbar per app-config.json player.preload.on. iOS nicht (AirPlay braucht die echte Adresse).
@@ -969,8 +980,8 @@ final class PlayerModel: NSObject, ObservableObject {
         let c = MPRemoteCommandCenter.shared()
         // 2026-12-21 Owner „Play-Taste geht nicht immer“: auf dem Apple TV kommt die Taste der Fernbedienung zusätzlich als
         // Fernsteuer-Befehl an → doppelt umgeschaltet = nichts passiert. Kurz nach einem Tastendruck daher ignorieren.
-        c.playCommand.addTarget { [weak self] _ in Task { @MainActor in if self?.keyEcho == false { self?.player?.play() } }; return .success }
-        c.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in if self?.keyEcho == false { self?.player?.pause() } }; return .success }
+        c.playCommand.addTarget { [weak self] _ in Task { @MainActor in if self?.keyEcho == false { if let e = self?.mpv { e.play() } else { self?.player?.play() } } }; return .success }
+        c.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in if self?.keyEcho == false { self?.pauseNow() } }; return .success }
         c.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor in if self?.keyEcho == false { self?.toggle() } }; return .success }
         c.skipForwardCommand.preferredIntervals = [10]; c.skipBackwardCommand.preferredIntervals = [10]
         c.skipForwardCommand.addTarget { [weak self] _ in Task { @MainActor in self?.seekBy(10) }; return .success }
@@ -986,6 +997,10 @@ final class PlayerModel: NSObject, ObservableObject {
         playing = s == .playing
         if s == .waitingToPlayAtSpecifiedRate { loading = true } else if s == .playing { loading = false }
         if s == .waitingToPlayAtSpecifiedRate, preloader != nil { kick() } else { kickTask?.cancel() }
+        playingChanged(was)
+    }
+
+    private func playingChanged(_ was: Bool) {
         if was != playing {
             if !playing { save(force: true) }
             pausedLong = false
@@ -993,6 +1008,70 @@ final class PlayerModel: NSObject, ObservableObject {
             lastInput = Date(); updateNowPlaying()
         }
     }
+
+    // MARK: libmpv (2026-12-24, Variante A)
+
+    static var mpvAgent: String {
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        #if os(tvOS)
+        return "FilmFrei24-mpv/\(b) (tvOS)"
+        #else
+        return "FilmFrei24-mpv/\(b) (iOS)"
+        #endif
+    }
+
+    /// mpv nutzen? Nicht bei AirPlay (braucht AVPlayer), nicht nach einem mpv-Startfehler, abschaltbar per app-config.json
+    private func useMPV(_ u: URL) -> Bool {
+        guard MPVEngine.available, !forceAV, RemoteCfg.bool("player.mpv.on", true) else { return false }
+        #if os(iOS)
+        if AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.portType == .airPlay }) { return false }
+        #endif
+        return true
+    }
+
+    private func startMPV(_ e: MPVEngine, url: String, title: String, poster: String, start: Double) {
+        player?.pause(); player?.replaceCurrentItem(with: nil); player = nil
+        statsKind = "mpv"
+        mpv = e
+        e.onChange = { [weak self] in self?.mpvChanged() }
+        e.onEnd = { [weak self] in self?.ended() }
+        e.onError = { [weak self] msg in
+            guard let self, let e = self.mpv else { return }
+            if e.startMs < 0 {
+                // nie losgespielt -> einmal mit AVPlayer (bisheriger Weg)
+                self.forceAV = true
+                self.play(url: url, title: title, poster: poster, start: start)
+            } else {
+                self.loading = false
+                self.error = "Das Video konnte nicht geladen werden. " + msg
+            }
+        }
+        if speed != 1 { e.setSpeed(speed) }
+        e.play()
+        mpvTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let e = self.mpv else { return }
+                e.recoverIfNeeded()
+                self.tick(e.time)
+            }
+        }
+    }
+
+    private func mpvChanged() {
+        guard let e = mpv else { return }
+        let was = playing
+        playing = !e.paused && !e.buffering
+        loading = e.buffering && !e.paused
+        if e.duration > 0 { dur = e.duration }
+        let a = e.audio.map { (name: $0.name, on: $0.on) }
+        if a.map(\.name) != audioOpts.map(\.name) || a.map(\.on) != audioOpts.map(\.on) { audioOpts = a }
+        playingChanged(was)
+    }
+
+    /// aktuelle Position, egal welche Wiedergabe
+    var currentSeconds: Double { mpv?.time ?? player?.currentTime().seconds ?? pos }
+    private var isPausedNow: Bool { if let e = mpv { return e.paused }; return player?.timeControlStatus == .paused || player?.rate == 0 }
+    func pauseNow() { if let e = mpv { e.pause() } else { player?.pause() } }
 
     /// 2026-12-23 Owner „schneller Start, nach Spulen schnell weiter, ohne Stocken“: AVPlayer wartet bei MP4 oft
     /// Sekunden länger als nötig (vorsichtige Schätzung). Mit Vorlader losspielen, sobald AVPlayer selbst 3 s Bild hat
@@ -1052,6 +1131,9 @@ final class PlayerModel: NSObject, ObservableObject {
             let ahead = loadedAhead(it, t)
             if ahead > 0 { buffered = t + ahead } else if let r = it.loadedTimeRanges.first?.timeRangeValue { buffered = (r.start + r.duration).seconds }
             if let pl = preloader, dur > 0 { pl.update(pos: t, dur: dur); buffered = max(buffered, pl.bufferedEnd(pos: t, dur: dur)) }
+        } else if let e = mpv {
+            if e.duration > 0 { dur = e.duration }
+            buffered = max(t, e.cacheEnd)
         }
         // Forced-Untertitel
         let c = ccOn ? (cues.first { t >= $0.0 && t <= $0.1 }?.2 ?? "") : ""
@@ -1087,7 +1169,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private func uiTick() {
         if rating && Date() > ratingUntil { rating = false }
         if sheet != .none { lastInput = Date(); return }
-        guard player != nil, !debugHold, error == nil, scrub == nil, !loading else { return }
+        guard player != nil || mpv != nil, !debugHold, error == nil, scrub == nil, !loading else { return }
         let idle = Date().timeIntervalSince(lastInput)
         if playing {
             if visible && idle > (keyMode ? RemoteCfg.num("player.hideMsRemote", 5000) : RemoteCfg.num("player.hideMsTouch", 3000)) / 1000 { hideControls() }
@@ -1145,6 +1227,10 @@ final class PlayerModel: NSObject, ObservableObject {
     private func show(_ f: PF? = nil) { visible = true; pausedLong = false; if let f { focus = f }; lastInput = Date() }
 
     func toggle() {
+        if let e = mpv {
+            if countdown >= 0 { stopCountdown(); e.pause(); lastInput = Date(); return }
+            e.togglePause(); lastInput = Date(); return
+        }
         guard let p = player else { return }
         // Pause während des Countdowns = nicht automatisch weiter
         if countdown >= 0 { stopCountdown(); if p.timeControlStatus != .paused { p.pause() }; lastInput = Date(); return }
@@ -1153,6 +1239,13 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     func seekTo(_ s: Double) {
+        if let e = mpv {
+            let t = min(max(0, s), max(0, dur - 0.5))
+            // mpv: Schlüsselbild VOR dem Ziel (schnell), per app-config.json auf exakt umstellbar
+            e.seek(to: t, exact: RemoteCfg.bool("player.mpv.exactSeek", false))
+            pos = t; scrub = nil; lastInput = Date(); updateNowPlaying()
+            return
+        }
         guard let p = player else { return }
         let t = min(max(0, s), max(0, dur - 0.5))
         // 2026-12-23 Owner „Spulen flüssig“: auf das Schlüsselbild bis 2 s VOR dem Ziel springen (wie Netflix/YouTube),
@@ -1163,7 +1256,7 @@ final class PlayerModel: NSObject, ObservableObject {
         pos = t; scrub = nil; lastInput = Date(); updateNowPlaying()
     }
 
-    func seekBy(_ d: Double) { seekTo((player?.currentTime().seconds ?? pos) + d) }
+    func seekBy(_ d: Double) { seekTo(currentSeconds + d) }
 
     /// Fernbedienung: Ziel sammeln, nach kurzer Ruhe springen
     private func scrubBy(_ d: Double) {
@@ -1228,7 +1321,7 @@ final class PlayerModel: NSObject, ObservableObject {
         case "subs": openSheet(.subs)
         case "audio": openSheet(.audio)
         case "speed": openSheet(.speed)
-        case "report": closeSheet(); player?.pause(); onReportFromRemote?()
+        case "report": closeSheet(); pauseNow(); onReportFromRemote?()
         case "cc:0": ccOn = false
         case "cc:1": ccOn = true
         default:
@@ -1241,6 +1334,7 @@ final class PlayerModel: NSObject, ObservableObject {
         speed = r
         player?.defaultRate = r
         if playing { player?.rate = r }
+        mpv?.setSpeed(r)
     }
 
     /// Tonspuren (Name auf Deutsch aus der Sprache, sonst Anzeigename)
@@ -1259,6 +1353,12 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     private func selectAudio(_ n: Int) {
+        if let e = mpv {
+            guard e.audio.indices.contains(n) else { return }
+            e.selectAudio(id: e.audio[n].id)
+            audioOpts = audioOpts.enumerated().map { ($0.element.name, $0.offset == n) }
+            return
+        }
         guard let g = audioGroup, let it = player?.currentItem, g.options.indices.contains(n) else { return }
         it.select(g.options[n], in: g)
         audioOpts = audioOpts.enumerated().map { ($0.element.name, $0.offset == n) }
@@ -1334,7 +1434,7 @@ final class PlayerModel: NSObject, ObservableObject {
             lastKeyToggle = Date(); toggle()
             #if FF24NEU
             // wie Netflix: Pause zeigt die Steuerung, Weiterspielen blendet sie sofort aus
-            if player?.timeControlStatus == .paused || player?.rate == 0 { show() } else { visible = false; pausedLong = false; lastInput = Date() }
+            if isPausedNow { show() } else { visible = false; pausedLong = false; lastInput = Date() }
             #else
             show()
             #endif
@@ -1359,8 +1459,11 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     func save(force: Bool) {
-        guard let i = info, let p = player, let it = p.currentItem else { return }
-        let pos = p.currentTime().seconds, dur = it.duration.seconds
+        guard let i = info else { return }
+        var pos = 0.0, dur = 0.0
+        if let e = mpv { pos = e.time; dur = e.duration }
+        else if let p = player, let it = p.currentItem { pos = p.currentTime().seconds; dur = it.duration.seconds }
+        else { return }
         guard pos.isFinite, dur.isFinite, dur > 0, pos >= 5 else { return }
         lastSave = Date()
         Store.shared.saveProgress(slug: i.progressSlug, pos: pos, dur: dur, seriesId: i.type == "s" ? i.id : nil, season: i.season, ep: i.ep)
@@ -1371,8 +1474,11 @@ final class PlayerModel: NSObject, ObservableObject {
         nextTimer?.invalidate(); scrubTask?.cancel(); kickTask?.cancel(); uiTimer?.invalidate(); uiTimer = nil
         teardownObservers()
         player?.pause()
+        mpv?.pause()
         sendStats()
         player?.replaceCurrentItem(with: nil)
+        mpvTimer?.invalidate(); mpvTimer = nil
+        mpv?.close(); mpv = nil
         preloader?.close(); preloader = nil
         // Kontrollzentrum leeren: nach dem Schließen steht dort nichts mehr (weder Titel noch Seitenname)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -1388,6 +1494,7 @@ final class PlayerModel: NSObject, ObservableObject {
     // Gerät). Geht an filmfrei24.com/api/app-stats.php, keine Nutzerdaten.
     private var statsTitle = "", statsKind = ""
     private func sendStats() {
+        if let e = mpv { sendMPVStats(e); return }
         guard !statsTitle.isEmpty, RemoteCfg.bool("player.stats", true),
               let ev = player?.currentItem?.accessLog()?.events, !ev.isEmpty else { return }
         let watched = ev.reduce(0.0) { $0 + max(0, $1.durationWatched) }
@@ -1409,6 +1516,31 @@ final class PlayerModel: NSObject, ObservableObject {
             "stalls": ev.reduce(0) { $0 + max(0, $1.numberOfStalls) },
             "startMs": Int(max(0, ev.first?.startupTime ?? 0) * 1000),
             "bitrate": Int(max(0, ev.last?.indicatedBitrate ?? 0)),
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: j), let url = URL(string: "https://filmfrei24.com/api/app-stats.php") else { return }
+        var r = URLRequest(url: url); r.httpMethod = "POST"; r.httpBody = body
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        URLSession.shared.dataTask(with: r).resume()
+    }
+
+    /// gleiche Felder wie bei AVPlayer, Werte aus mpv (kind "mpv")
+    private func sendMPVStats(_ e: MPVEngine) {
+        guard !statsTitle.isEmpty, RemoteCfg.bool("player.stats", true) else { return }
+        let title = statsTitle; statsTitle = ""
+        guard e.watched >= 20 else { return }
+        var u = utsname(); uname(&u)
+        let model = withUnsafePointer(to: &u.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }
+        let info = Bundle.main.infoDictionary
+        let ver = (info?["CFBundleShortVersionString"] as? String ?? "?") + " (" + (info?["CFBundleVersion"] as? String ?? "?") + ")"
+        #if os(tvOS)
+        let app = "tvos"
+        #else
+        let app = "ios"
+        #endif
+        let j: [String: Any] = [
+            "app": app, "ver": ver, "os": UIDevice.current.systemName, "osv": UIDevice.current.systemVersion, "model": model,
+            "title": title, "kind": "mpv", "playMs": Int(e.watched * 1000), "dropped": e.dropped, "stalls": e.stalls,
+            "startMs": max(0, e.startMs), "bitrate": 0,
         ]
         guard let body = try? JSONSerialization.data(withJSONObject: j), let url = URL(string: "https://filmfrei24.com/api/app-stats.php") else { return }
         var r = URLRequest(url: url); r.httpMethod = "POST"; r.httpBody = body

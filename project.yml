@@ -11,7 +11,7 @@ options:
 settings:
   base:
     MARKETING_VERSION: "4.0.0"
-    CURRENT_PROJECT_VERSION: "33"
+    CURRENT_PROJECT_VERSION: "34"
     SWIFT_VERSION: "5.9"
     DEVELOPMENT_TEAM: ""          # eigenes Apple-Team eintragen
     CODE_SIGN_STYLE: Automatic
@@ -26,6 +26,8 @@ targets:
         buildPhase: resources
       - path: Resources/iOS.xcassets
       - path: Resources/de.lproj
+      - path: Resources/Lizenzen
+        buildPhase: resources
     info:
       path: Resources/Info-iOS.plist
       properties:
@@ -48,6 +50,10 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.filmfrei24.app.login
             CFBundleURLSchemes: [filmfrei24]
+    # 2026-12-24 libmpv (MPVKit, LGPL-3.0, statisch) – wird im Workflow nach Frameworks/ geladen
+    dependencies:
+      - framework: Frameworks/MPVKit.xcframework
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.filmfrei24.app
@@ -63,6 +69,8 @@ targets:
         buildPhase: resources
       - path: Resources/tvOS.xcassets
       - path: Resources/de.lproj
+      - path: Resources/Lizenzen
+        buildPhase: resources
     info:
       path: Resources/Info-tvOS.plist
       properties:
@@ -82,6 +90,8 @@ targets:
     dependencies:
       - target: FilmFrei24TopShelf
         embed: true
+      - framework: Frameworks/MPVKit.xcframework
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.filmfrei24.tv

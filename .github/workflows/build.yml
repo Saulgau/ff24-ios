@@ -12,6 +12,11 @@ jobs:
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
+      - name: MPVKit laden (libmpv, LGPL-3.0, streamyfin/MPVKit 1.1.1-av1)
+        run: |
+          curl -sSL -o mpvkit.zip https://github.com/streamyfin/MPVKit/releases/download/1.1.1-av1/MPVKit.xcframework.zip
+          echo "6a377a3dfa45986febf3e1b3032bf735158a036938a9952c1d88a7eb9aecda1d  mpvkit.zip" | shasum -a 256 -c
+          mkdir -p Frameworks/tmp && unzip -q mpvkit.zip -d Frameworks/tmp && mv Frameworks/tmp/MPVKit.xcframework Frameworks/ && rm -rf Frameworks/tmp mpvkit.zip
       - name: Projekt erzeugen
         run: brew install xcodegen && xcodegen generate
       - name: iOS bauen
