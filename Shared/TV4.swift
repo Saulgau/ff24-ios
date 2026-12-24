@@ -328,7 +328,7 @@ struct Card4TV: View {
             Trailer4(url: it.isSeries ? nil : store.web.trailers[it.id], active: focused)
             LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom)
             LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.5)], startPoint: .leading, endPoint: .trailing)
-            LogoOrTitle(it, size: 17 * 1.5 / FF.scale).frame(width: w * 0.55, height: h * 0.36).padding(18)
+            LogoOrTitle(it: it, size: 17 * 1.5 / FF.scale).frame(width: w * 0.55, height: h * 0.36).padding(18)
             Badges4TV(it: it, size: 12).padding(15).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if it.soon > 0 {
                 Text(it.soon == 2 ? "UPDATE" : "BALD").font(f4(11, .black)).foregroundColor(V4.onPrimary)
@@ -507,7 +507,7 @@ struct Home4TV: View {
         return ZStack(alignment: .bottomLeading) {
             HeroImage4TV(it: it, trailer: trailer, active: heroFocused)
             VStack(alignment: .leading, spacing: 15) {
-                LogoOrTitle(it, size: 34 * 1.5 / FF.scale).frame(width: 570, height: 165, alignment: .bottomLeading)
+                LogoOrTitle(it: it, size: 34 * 1.5 / FF.scale).frame(width: 570, height: 165, alignment: .bottomLeading)
                 Meta4TV(it: it, size: 16)
                 if !it.desc.isEmpty { Text(it.desc).font(f4(16)).foregroundColor(V4.text2).lineLimit(3).frame(maxWidth: 960, alignment: .leading) }
                 HStack(spacing: 18) {
@@ -680,7 +680,7 @@ struct Detail4TVPage: View {
         let lp = store.last(it)
         let started = it.soon == 0 && lp != nil && (it.isSeries || (lp!.pct > 0 && lp!.pct < 95)) && lp!.pos > 10
         return VStack(alignment: .leading, spacing: 0) {
-            LogoOrTitle(it, size: 40 * 1.5 / FF.scale).frame(width: 630, height: 195, alignment: .bottomLeading)
+            LogoOrTitle(it: it, size: 40 * 1.5 / FF.scale).frame(width: 630, height: 195, alignment: .bottomLeading)
             Badges4TV(it: it, size: 14).padding(.top, 21)
             Meta4TV(it: it, size: 17).padding(.top, 15)
             if !it.desc.isEmpty { Text(it.desc).font(f4(17)).foregroundColor(V4.text2).lineLimit(3).frame(maxWidth: 1050, alignment: .leading).padding(.top, 15) }
