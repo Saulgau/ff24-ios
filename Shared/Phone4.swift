@@ -229,10 +229,12 @@ struct HeroCard4P: View {
             }.padding(16)
         }
         .aspectRatio(0.78, contentMode: .fit)
+        .frame(maxWidth: 520)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.14), lineWidth: 1))
         .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
         .padding(.horizontal, 22)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { router.open(h) }
         .onLongPressGesture { onLong() }
@@ -300,7 +302,8 @@ struct PosterRow4P: View {
     @EnvironmentObject var router: Router
     @Environment(\.screenWidth) private var sw
     var body: some View {
-        let w = (sw - 32 - 24) / 3.25
+        // iPad: nicht 3 Riesen-Poster pro Breite, sondern feste Postergröße (mehr Titel sichtbar)
+        let w = min((sw - 32 - 24) / 3.25, 170)
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.inter(18, .bold)).foregroundColor(.white).padding(.leading, 16).padding(.top, 22).padding(.bottom, 10)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -698,7 +701,9 @@ struct PhoneDetail4: View {
                     BackButton().padding(8).padding(.top, 44)
                 }
                 .aspectRatio(16 / 9, contentMode: .fit)
-                info(trailer)
+                .frame(maxHeight: 560)
+                .frame(maxWidth: .infinity)
+                info(trailer).frame(maxWidth: 760, alignment: .leading)
                 tabs
                 if it.isSeries && tab == 0 { episodes } else { similar }
                 Color.clear.frame(height: 120)
