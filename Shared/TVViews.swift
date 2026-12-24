@@ -151,18 +151,6 @@ struct TVMeta: View {
 }
 
 /// Abzeichen ("NEUE FOLGEN") als normaler Text ("Neue Folgen").
-func tvBadgeText(_ b: String) -> String {
-    switch b.uppercased() {
-    case "NEUE FOLGEN": return "Neue Folgen"
-    case "NEUE FOLGE": return "Neue Folge"
-    case "NEUE STAFFEL": return "Neue Staffel"
-    case "NEUE SERIE": return "Neue Serie"
-    case "NEU HINZUGEFÜGT": return "Neu hinzugefügt"
-    case "NUR SD": return "Nur SD"
-    default: let l = b.lowercased(); return l.prefix(1).uppercased() + l.dropFirst()
-    }
-}
-
 // MARK: - Karte mit Fokus-Effekt
 
 /// Fokus: weißer Rahmen, Bild zoomt kurz heran und wieder zurück (User-Wunsch), danach ruhig.

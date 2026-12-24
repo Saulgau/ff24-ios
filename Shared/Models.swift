@@ -229,3 +229,16 @@ func searchItems(_ all: [Item], _ q: String) -> [Item] {
 func episodeSlug(_ id: String, _ s: Int, _ e: Int) -> String { id + String(format: "S%02dE%02d", s, e) }
 
 func titleURL(_ it: Item) -> String { "\(BASE)/#/titel/\(it.t)/" + API.enc(it.id) }
+
+/// Abzeichen-Text in normaler Schreibweise (Fernseher + neue Handy-Oberfläche)
+func tvBadgeText(_ b: String) -> String {
+    switch b.uppercased() {
+    case "NEUE FOLGEN": return "Neue Folgen"
+    case "NEUE FOLGE": return "Neue Folge"
+    case "NEUE STAFFEL": return "Neue Staffel"
+    case "NEUE SERIE": return "Neue Serie"
+    case "NEU HINZUGEFÜGT": return "Neu hinzugefügt"
+    case "NUR SD": return "Nur SD"
+    default: let l = b.lowercased(); return l.prefix(1).uppercased() + l.dropFirst()
+    }
+}
