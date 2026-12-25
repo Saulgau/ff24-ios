@@ -10,7 +10,12 @@ struct TikTokDLApp: App {
     @StateObject private var model = Model()
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            TabView {
+                ContentView()
+                    .tabItem { Label("Download", systemImage: "arrow.down.circle") }
+                LiveView()
+                    .tabItem { Label("Live", systemImage: "dot.radiowaves.left.and.right") }
+            }
                 .environmentObject(model)
                 .preferredColorScheme(.dark)
                 .onOpenURL { url in
