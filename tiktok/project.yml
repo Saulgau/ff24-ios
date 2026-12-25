@@ -1,0 +1,72 @@
+# TikTok Downloader (2026-12-25): private App des Betreibers. Link rein → Video/Bilder in bester Qualität in Fotos.
+# Backend: tv.filmfrei24.com/tiktok-dl (Dienst ff24-tiktok auf 107), Schlüssel steht in Shared/Downloader.swift.
+name: TikTokDL
+options:
+  bundleIdPrefix: com.filmfrei24
+  deploymentTarget:
+    iOS: "16.0"
+  developmentLanguage: de
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.9"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  TikTokDL:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Shared
+      - path: Assets.xcassets
+    dependencies:
+      - target: TikTokDLShare
+        embed: true
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: TikTok DL
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: de
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSPhotoLibraryAddUsageDescription: Damit geladene TikTok-Videos und -Bilder automatisch in Fotos gespeichert werden.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.filmfrei24.ttdl
+            CFBundleURLSchemes: [fftiktok]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.filmfrei24.ttdl
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  TikTokDLShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Share
+      - path: Shared
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: TikTok DL
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: de
+        NSPhotoLibraryAddUsageDescription: Damit geladene TikTok-Videos und -Bilder automatisch in Fotos gespeichert werden.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.filmfrei24.ttdl.share
+        TARGETED_DEVICE_FAMILY: "1,2"
