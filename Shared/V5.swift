@@ -463,18 +463,20 @@ func left5(_ it: Item, _ p: WatchProgress) -> String {
 /// Ohne bc das normale Querbild OHNE zusätzliches Logo (Titel ist dort schon im Bild) – nie doppelt.
 struct LandArt5: View {
     let it: Item
+    /// Owner: nirgends Bild mit eingedrucktem Titel – textloses Querbild, sonst textloses Poster (Ausschnitt), immer mit Logo
+    private var clean: String { !it.bc.isEmpty ? it.bc : it.pc }
     var tag: String?
     var badge: AnyView? = nil   // eigenes Abzeichen (Wünsche: NEU/ERFÜLLT …) an der Stelle von „Neu“
     var centered = false        // Weiterschauen (Vorlage IMG_0655): Logo links auf halber Höhe, gegenüber vom Play-Knopf
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            if !it.bc.isEmpty && centered {
-                Img(url: it.bc, fallback: it.card.isEmpty ? it.hero : it.card)
+            if !clean.isEmpty && centered {
+                Img(url: clean, fallback: it.card.isEmpty ? it.hero : it.card)
                 LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.55)], startPoint: .leading, endPoint: .trailing)
                 LogoOrTitle(it: it, size: 15, align: .leading).frame(width: 110, height: 46)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, 12).offset(y: 6)
-            } else if !it.bc.isEmpty {
-                Img(url: it.bc, fallback: it.card.isEmpty ? it.hero : it.card)
+            } else if !clean.isEmpty {
+                Img(url: clean, fallback: it.card.isEmpty ? it.hero : it.card)
                 LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.6)], startPoint: .bottomLeading, endPoint: .topTrailing)
                 VStack(alignment: .leading, spacing: 5) {
                     LogoOrTitle(it: it, size: 15, align: .bottomLeading).frame(width: 110, height: 40)
