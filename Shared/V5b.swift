@@ -99,7 +99,7 @@ struct Detail5: View {
                 Button { if !router.path.isEmpty { router.path.removeLast() } } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundColor(.white).frame(width: 30, height: 30).glass5() }.buttonStyle(Shrink5())
             }
             .padding(.leading, 20).padding(.trailing, 16).frame(height: 56)
-            .background(Group { if off < -300 { Rectangle().fill(.ultraThinMaterial).background(V5.bg.opacity(0.6)) } })
+            .background(Group { if off < -300 { ZStack { Rectangle().fill(.regularMaterial); V5.bg.opacity(0.45) } } })
             .clipShape(UnevenRoundedTop(r: 12))
             .padding(.top, 18)
         }
@@ -365,8 +365,9 @@ struct Wishes5: View {
                         ForEach(Array(mine.prefix(30).enumerated()), id: \.offset) { _, o in
                             let st = o.s("status")
                             let p = o.s("poster").hasPrefix("/") ? "https://image.tmdb.org/t/p/w780" + o.s("poster") : o.s("poster")
-                            liveCard(img: p, fb: p, badge: st == "fulfilled" ? "ERFÜLLT" : st == "in_progress" ? "In Arbeit" : st == "unavailable" ? "Nicht möglich" : "Wartet", red: st == "fulfilled",
-                                     line: "Gewünscht am " + o.s("created").prefix(10).split(separator: "-").reversed().joined(separator: "."), title: o.s("title"), it: nil, year: o.s("year")) {}
+                            let hit = store.web.all.first { $0.title.caseInsensitiveCompare(o.s("title")) == .orderedSame }
+                            liveCard(img: hit.map { $0.card.isEmpty ? $0.hero : $0.card } ?? p, fb: hit?.poster ?? p, badge: st == "fulfilled" ? "ERFÜLLT" : st == "in_progress" ? "In Arbeit" : st == "unavailable" ? "Nicht möglich" : "Wartet", red: st == "fulfilled",
+                                     line: "Gewünscht am " + o.s("created").prefix(10).split(separator: "-").reversed().joined(separator: "."), title: o.s("title"), it: hit, year: o.s("year")) {}
                         }
                     }
                 }
@@ -395,6 +396,7 @@ struct Wishes5: View {
                 ZStack(alignment: .bottomLeading) {
                     V5.card
                     Img(url: img, fallback: fb)
+                    if img.isEmpty && fb.isEmpty { Text(title).font(.inter(16, .bold)).foregroundColor(.white).multilineTextAlignment(.center).lineLimit(3).padding(.horizontal, 16).frame(maxWidth: .infinity, maxHeight: .infinity) }
                     if let it, !it.logo.isEmpty {
                         LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.55)], startPoint: .leading, endPoint: .trailing)
                         LogoOrTitle(it: it, size: 15, align: .leading).frame(width: 120, height: 52).frame(maxHeight: .infinity, alignment: .center).padding(.leading, 12).padding(.bottom, 18)

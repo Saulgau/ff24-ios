@@ -146,7 +146,7 @@ struct TopBar5: View {
             HStack { if let back { BackCircle5(action: back) }; Spacer(); if let right { right } }
         }
         .padding(.horizontal, 22).frame(height: 56)
-        .background(.ultraThinMaterial.opacity(0.9)).background(V5.bg.opacity(0.55))
+        .background(ZStack { Rectangle().fill(.regularMaterial); V5.bg.opacity(0.45) }.ignoresSafeArea(edges: .top))
     }
 }
 
@@ -201,7 +201,7 @@ struct TabBar5: View {
                 Avatar(user: store.user, size: 28).overlay(Circle().stroke(active == "mein" ? Color.white : .clear, lineWidth: 1.5)).frame(maxWidth: .infinity, minHeight: 54)
             }.buttonStyle(PressStyle())
         }
-        .background(.ultraThinMaterial.opacity(0.95)).background(V5.bg.opacity(0.5).ignoresSafeArea(edges: .bottom))
+        .background(ZStack { Rectangle().fill(.regularMaterial); V5.bg.opacity(0.4) }.ignoresSafeArea(edges: .bottom))
     }
     private func tab(_ r: String, _ ic: String, _ active: String) -> some View {
         Button { router.switchTab(r) } label: {
@@ -227,7 +227,6 @@ struct Home5: View {
         ZStack(alignment: .top) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    GeometryReader { g in Color.clear.preference(key: OffKey.self, value: g.frame(in: .named("home5")).minY) }.frame(height: 0)
                     Color.clear.frame(height: 56)
                     chips
                     if store.web.isEmpty { Spinner5(size: 40).frame(maxWidth: .infinity).frame(height: 420) }
@@ -237,6 +236,8 @@ struct Home5: View {
                     }
                     Color.clear.frame(height: 110)
                 }
+                // Messung am ganzen Stapel, nicht als Zeile im LazyVStack (wird beim Scrollen entladen → Kopf blieb ohne Hintergrund)
+                .background(GeometryReader { g in Color.clear.preference(key: OffKey.self, value: g.frame(in: .named("home5")).minY) })
             }
             .coordinateSpace(name: "home5")
             .onPreferenceChange(OffKey.self) { off = $0 }
@@ -246,7 +247,7 @@ struct Home5: View {
                 if !kids.on { Button { router.switchTab("downloads") } label: { Image(systemName: "arrow.down.square.fill").font(.system(size: 24)).foregroundColor(.white) } }
             }
             .padding(.leading, 22).padding(.trailing, 26).frame(height: 56)
-            .background(Group { if off < -40 { Rectangle().fill(.ultraThinMaterial).background(V5.bg.opacity(0.55)).ignoresSafeArea(edges: .top) } })
+            .background(Group { if off < -20 { ZStack { Rectangle().fill(.regularMaterial); V5.bg.opacity(0.45) }.ignoresSafeArea(edges: .top) } })
         }
         .background(V5.bg.ignoresSafeArea())
         .onAppear { if heroes.isEmpty { heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, 6) } }
