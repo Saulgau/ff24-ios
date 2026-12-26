@@ -34,9 +34,12 @@ struct PlayerView: View {
                 ZStack {
                     if !m.cue.isEmpty {
                         VStack { Spacer()
+                            // v5 Handy (Vorlage IMG_0706): weiße Schrift mit Schatten, kein schwarzer Kasten
+                            let v5 = RemoteCfg.bool("ui.v5", true) && !L.tv
                             Text(m.cue).font(pf(L.cueFont, .medium)).foregroundColor(.white).multilineTextAlignment(.center)
-                                .padding(.horizontal, 10).padding(.vertical, 4).background(Color.black.opacity(0.6))
-                                .padding(.bottom, m.visible ? L.cueUp : L.edge)
+                                .shadow(color: .black.opacity(v5 ? 0.95 : 0), radius: 2, y: 1).shadow(color: .black.opacity(v5 ? 0.7 : 0), radius: 6)
+                                .padding(.horizontal, 10).padding(.vertical, 4).background(Color.black.opacity(v5 ? 0 : 0.6))
+                                .padding(.bottom, (m.visible && !v5) ? L.cueUp : L.edge)   // v5: UT bleiben unten (Vorlage), auch wenn die Steuerung kommt
                         }.frame(maxWidth: .infinity).allowsHitTesting(false)
                     }
                     #if os(tvOS) && FF24NEU
@@ -81,7 +84,7 @@ struct PlayerView: View {
         return i.type == "s" ? "\(BASE)/player/?type=series&s=\(i.id)&season=\(i.season ?? 1)&ep=\(i.ep ?? 1)" : "\(BASE)/player/?s=\(i.id)"
     }
 
-    func close() { m.stop(); dismiss() }
+    func close() { m.stop(); if let r = Router.current { r.closePlayer() } else { dismiss() } }
 }
 
 /// iPhone: Player quer wie Netflix/Prime, beim Schließen zurück hochkant.

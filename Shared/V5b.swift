@@ -103,7 +103,11 @@ struct Detail5: View {
             .clipShape(UnevenRoundedTop(r: 12))
             .padding(.top, 18)
         }
-        .overlay { if pick { Picker5(options: seasons.map { "Staffel \($0.n)" }, sel: "Staffel \(cur)") { cur = Int($0.replacingOccurrences(of: "Staffel ", with: "")) ?? cur; pick = false } close: { pick = false } } }
+        .onChange(of: pick) { v in
+            guard v else { return }
+            pick = false
+            router.picker = PickerSpec(options: seasons.map { "Staffel \($0.n)" }, sel: "Staffel \(cur)") { o in cur = Int(o.replacingOccurrences(of: "Staffel ", with: "")) ?? cur }
+        }
         .task(id: it.key) {
             if it.isSeries {
                 seasons = await store.seasons(it.id)

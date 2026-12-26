@@ -589,8 +589,11 @@ struct Grid5: View {
                     right: AnyView(Button { router.switchTab("downloads") } label: { Image(systemName: "arrow.down.square.fill").font(.system(size: 24)).foregroundColor(.white) }))
         }
         .background(V5.bg.ignoresSafeArea())
-        .overlay { if picker { Picker5(options: ["Empfehlungen", "Neu hinzugefügt", "A–Z"] + genres, sel: cur) { sel = $0; picker = false } close: { picker = false }.transition(.opacity) } }
-        .animation(.easeOut(duration: 0.2), value: picker)
+        .onChange(of: picker) { v in
+            guard v else { return }
+            picker = false
+            router.picker = PickerSpec(options: ["Empfehlungen", "Neu hinzugefügt", "A–Z"] + genres, sel: cur) { o in sel = o }
+        }
     }
 }
 
@@ -600,16 +603,21 @@ struct Picker5: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             Rectangle().fill(.ultraThinMaterial).background(Color.black.opacity(0.6)).ignoresSafeArea().onTapGesture(perform: close)
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(options, id: \.self) { o in
-                        Button { pick(o) } label: {
-                            Text(o).font(.inter(o == sel ? 17 : 16, o == sel ? .bold : .regular)).foregroundColor(o == sel ? .white : V5.text2).frame(maxWidth: .infinity).padding(.vertical, 16)
+            // Vorlage IMG_0691: ganze Fläche verschwommen (auch über der Tab-Leiste), Liste mittig, ✕ unten
+            GeometryReader { g in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        ForEach(options, id: \.self) { o in
+                            Button { pick(o) } label: {
+                                Text(o).font(.inter(o == sel ? 17 : 16, o == sel ? .bold : .regular)).foregroundColor(o == sel ? .white : V5.text2).frame(maxWidth: .infinity).padding(.vertical, 14)
+                            }
                         }
                     }
-                }.padding(.top, 160).padding(.bottom, 200)
+                    .padding(.vertical, 120)
+                    .frame(minHeight: g.size.height)
+                }
             }
-            Button(action: close) { Image(systemName: "xmark").font(.system(size: 26, weight: .medium)).foregroundColor(.white).frame(width: 50, height: 50) }.padding(.bottom, 40)
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: 26, weight: .medium)).foregroundColor(.white).frame(width: 56, height: 56) }.padding(.bottom, 24)
         }
     }
 }

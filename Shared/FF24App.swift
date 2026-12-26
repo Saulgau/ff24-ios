@@ -10,6 +10,13 @@ enum Route: Hashable {
     case mylist5, appsettings5, konto5        // 2026-12-26 v5-Unterseiten
 }
 
+struct PickerSpec: Identifiable {
+    let id = UUID()
+    let options: [String]
+    let sel: String
+    let pick: (String) -> Void
+}
+
 struct PlayRequest: Identifiable {
     let id = UUID()
     var type = "f", itemId = "", season = 1, ep = 1
@@ -22,9 +29,51 @@ struct PlayRequest: Identifiable {
 final class Router: ObservableObject {
     @Published var tab = "home"
     @Published var path = NavigationPath()
-    @Published var play: PlayRequest?
+    /// 2026-12-26 Owner: Player soll nicht erst hochkant aufgehen und dann quer springen. Ablauf am iPhone:
+    /// schwarz abblenden → im Dunkeln drehen → Player ohne Hochschieben zeigen; beim Schließen umgekehrt.
+    /// `play` = Wunsch (wie bisher überall gesetzt), `shown` = tatsächlich gezeigter Player (fullScreenCover).
+    static weak var current: Router?
+    @Published var shown: PlayRequest?
+    @Published var curtain = false
+    @Published var play: PlayRequest? { didSet { stagePlay(oldValue) } }
     @Published var toast: String?
     @Published var menuFor: Item?
+    /// v5-Auswahl (Staffel/Kategorie) über ALLEM inkl. Tab-Leiste, wie Vorlage IMG_0691
+    @Published var picker: PickerSpec?
+
+    init() { Router.current = self }
+
+    private var smoothRotate: Bool {
+        #if os(iOS)
+        return UIDevice.current.userInterfaceIdiom == .phone && RemoteCfg.bool("player.smoothRotate", true)
+        #else
+        return false
+        #endif
+    }
+    private func stagePlay(_ old: PlayRequest?) {
+        guard play?.id != old?.id else { return }
+        guard let r = play else { if shown != nil { closePlayer() }; return }
+        guard smoothRotate else { shown = r; return }
+        withAnimation(.easeIn(duration: 0.16)) { curtain = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+            Orientation.landscape(true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+                guard self.play?.id == r.id else { self.curtain = false; return }
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { self.shown = r }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.curtain = false }
+            }
+        }
+    }
+    func closePlayer() {
+        guard smoothRotate else { shown = nil; if play != nil { play = nil }; return }
+        curtain = true
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) { shown = nil }
+        if play != nil { play = nil }
+        Orientation.landscape(false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { withAnimation(.easeOut(duration: 0.25)) { self.curtain = false } }
+    }
 
     func open(_ it: Item) { path.append(Route.title(it.key)) }
     func list(_ kind: String, g: String = "", s: String = "") { path.append(Route.list(kind: kind, g: g, s: s)) }
@@ -146,6 +195,7 @@ struct FF24App: App {
                 Root()
                     .environment(\.screenWidth, g.size.width)
             }
+            .overlay(Curtain(router: router))
             .environmentObject(store)
             .environmentObject(router)
             .preferredColorScheme(.dark)
@@ -219,7 +269,7 @@ struct Root: View {
         stack { NeuTVRoot() }
         .background(FF.bg.ignoresSafeArea())
         .overlay(SnowOverlay())
-        .fullScreenCover(item: $router.play) { PlayerView(req: $0) }
+        .fullScreenCover(item: $router.shown) { PlayerView(req: $0) }
         .toast($router.toast)
         #elseif os(tvOS)
         // Fernseher: Reiter oben (tvOS-Standard), Detailseiten legen sich darüber
@@ -253,7 +303,7 @@ struct Root: View {
         }
         .background(FF.bg.ignoresSafeArea())
         .overlay(SnowOverlay())   // 2026-12-18 Weihnachts-Schnee (1.–31.12.), Player liegt darüber
-        .fullScreenCover(item: $router.play) { PlayerView(req: $0) }
+        .fullScreenCover(item: $router.shown) { PlayerView(req: $0) }
         .toast($router.toast)
         .onOpenURL { u in Task { await router.deep(u) } }
         #else
@@ -262,14 +312,19 @@ struct Root: View {
             ZStack(alignment: .bottom) {
                 stack { PhoneRoot5() }
                 TabBar5()
+                if let p = router.picker {
+                    Picker5(options: p.options, sel: p.sel) { o in router.picker = nil; p.pick(o) } close: { router.picker = nil }
+                        .transition(.opacity).zIndex(5)
+                }
                 if welcome && store.user == nil {
                     Login5(onSkip: { UserDefaults.standard.set(true, forKey: "v5_welcome_seen"); welcome = false },
                            onDone: { UserDefaults.standard.set(true, forKey: "v5_welcome_seen"); welcome = false }).transition(.opacity)
                 }
             }
+            .animation(.easeOut(duration: 0.2), value: router.picker?.id)
             .background(V5.bg.ignoresSafeArea())
             .overlay(SnowOverlay().allowsHitTesting(false))
-            .fullScreenCover(item: $router.play) { PlayerView(req: $0) }
+            .fullScreenCover(item: $router.shown) { PlayerView(req: $0) }
             .sheet(item: $router.menuFor) { ContinueMenu(it: $0).presentationDetents([.height(260)]) }
             .toast($router.toast)
             .onOpenURL { _ in }
@@ -278,7 +333,7 @@ struct Root: View {
             stack { PhoneRoot4() }
             .background(P4.bg.ignoresSafeArea())
             .overlay(SnowOverlay())
-            .fullScreenCover(item: $router.play) { PlayerView(req: $0) }
+            .fullScreenCover(item: $router.shown) { PlayerView(req: $0) }
             .toast($router.toast)
             .onOpenURL { _ in }
         } else {
@@ -312,7 +367,7 @@ struct Root: View {
         }
         .background(FF.bg.ignoresSafeArea())
         .overlay(SnowOverlay())   // 2026-12-18 Weihnachts-Schnee (1.–31.12.), Player liegt darüber
-        .fullScreenCover(item: $router.play) { PlayerView(req: $0) }
+        .fullScreenCover(item: $router.shown) { PlayerView(req: $0) }
         .sheet(item: $router.menuFor) { ContinueMenu(it: $0).presentationDetents([.height(260)]) }
         .toast($router.toast)
         .onOpenURL { _ in }   // filmfrei24://login läuft über ASWebAuthenticationSession
@@ -439,5 +494,13 @@ enum DebugScreen {
             if let it = store.web.top.first(where: { $0.isSeries }) ?? store.web.series.first { router.play = PlayRequest(type: "s", itemId: it.id, season: 1, ep: 1, start: 0) }
         default: break
         }
+    }
+}
+
+/// Schwarzblende beim Öffnen/Schließen des Players (Drehen passiert dahinter)
+struct Curtain: View {
+    @ObservedObject var router: Router
+    var body: some View {
+        Color.black.ignoresSafeArea().opacity(router.curtain ? 1 : 0).allowsHitTesting(router.curtain)
     }
 }

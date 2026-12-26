@@ -118,22 +118,54 @@ final class ImgCache {
     let mem: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.totalCostLimit = 160 << 20; return c }()
     private var running: [String: Task<UIImage?, Never>] = [:]
     private let lock = NSLock()
+    /// Owner: Bilder dauerhaft auf dem Gerät behalten (klein), damit die Startseite nie sichtbar nachlädt.
+    /// Neues Bild = neue Adresse (TMDB-Pfad) → wird automatisch neu geholt; alte Dateien räumt prune() weg (> 600 MB).
+    private let dir: URL = {
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("ff24-img", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+    init() { DispatchQueue.global(qos: .background).asyncAfter(deadline: .now() + 20) { self.prune() } }
+    private func file(_ u: String) -> URL {
+        var h: UInt64 = 1469598103934665603   // FNV-1a 64 Bit, reicht als Dateiname
+        for b in u.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return dir.appendingPathComponent(String(h, radix: 36) + ".img")
+    }
+    private func keep(_ img: UIImage, _ u: String) {
+        mem.setObject(img, forKey: u as NSString, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4))
+    }
     func cached(_ u: String) -> UIImage? { mem.object(forKey: u as NSString) }
     func load(_ u: String) async -> UIImage? {
         if let i = cached(u) { return i }
         lock.lock()
         if let t = running[u] { lock.unlock(); return await t.value }
+        let f = file(u)
         let t = Task<UIImage?, Never>(priority: .userInitiated) {
+            if let d = try? Data(contentsOf: f), let img = UIImage(data: d)?.preparingForDisplay() ?? UIImage(data: d) {
+                self.keep(img, u); return img
+            }
             guard let url = URL(string: u), let (d, r) = try? await URLSession.shared.data(from: url),
                   (r as? HTTPURLResponse).map({ $0.statusCode < 400 }) ?? true,
                   let img = UIImage(data: d)?.preparingForDisplay() ?? UIImage(data: d) else { return nil }
-            self.mem.setObject(img, forKey: u as NSString, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4))
+            try? d.write(to: f, options: .atomic)
+            self.keep(img, u)
             return img
         }
         running[u] = t; lock.unlock()
         let i = await t.value
         lock.lock(); running[u] = nil; lock.unlock()
         return i
+    }
+    /// Älteste Bilder löschen, wenn der Ordner größer als 600 MB ist
+    private func prune() {
+        let fm = FileManager.default
+        guard let list = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentAccessDateKey, .fileSizeKey]) else { return }
+        let items = list.compactMap { u -> (URL, Date, Int)? in
+            guard let v = try? u.resourceValues(forKeys: [.contentAccessDateKey, .fileSizeKey]) else { return nil }
+            return (u, v.contentAccessDate ?? .distantPast, v.fileSize ?? 0)
+        }.sorted { $0.1 < $1.1 }
+        var total = items.reduce(0) { $0 + $1.2 }
+        for (u, _, size) in items where total > 600 << 20 { try? fm.removeItem(at: u); total -= size }
     }
     /// Vorladen (z. B. erste Reihen der Startseite), ohne zu warten
     func prefetch(_ urls: [String]) {
@@ -161,7 +193,9 @@ struct Img: View {
         .task(id: u) {
             if shownFor != u { img = nil; shownFor = u }
             if ImgCache.shared.cached(u) != nil { return }
-            if let i = await ImgCache.shared.load(u) { withAnimation(.easeOut(duration: 0.25)) { img = i }; return }
+            let t0 = Date()
+            // von der Platte (schnell) ohne Einblenden, nur echtes Nachladen aus dem Netz blendet weich ein
+            if let i = await ImgCache.shared.load(u) { if Date().timeIntervalSince(t0) < 0.1 { img = i } else { withAnimation(.easeOut(duration: 0.25)) { img = i } }; return }
             if !fallback.isEmpty, fallback != u, let i = await ImgCache.shared.load(fallback) { withAnimation(.easeOut(duration: 0.25)) { img = i }; return }
             onFail?()
         }

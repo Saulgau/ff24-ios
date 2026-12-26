@@ -110,45 +110,64 @@ struct KidsView: View {
         }
     }
 
+    // 2026-12-26 Owner: Seite war links gequetscht und „nicht schön“ → alles mittig: Symbol, Titel, Text, FSK-Wahl, PIN-Punkte, rundes Zahlenfeld
     var body: some View {
+        let s = FF.scale
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                #if os(iOS)
-                SubHead(title: "Kinder-Modus", back: false)
-                #else
-                Text("Kinder-Modus").font(.inter(28, .bold)).foregroundColor(.white).padding(.bottom, 20)
-                #endif
-                BoxCard(title: kids.on ? "Kinder-Modus ist an" : "Nur kindgerechte Titel") {
-                    Text(kids.on ? "Auf diesem Gerät werden nur Filme und Serien bis FSK \(kids.max) angezeigt. Zum Beenden die PIN eingeben."
-                         : "Im Kinder-Modus zeigt FilmFrei24 auf diesem Gerät nur Filme und Serien bis zur gewählten Altersfreigabe. Wünsche und Nachrichten sind ausgeblendet. Angemeldet hat das Kind ein eigenes Weiterschauen und eine eigene Merkliste. Beenden geht nur mit deiner PIN.")
-                        .font(.inter(15)).foregroundColor(FF.text2).fixedSize(horizontal: false, vertical: true).padding(.bottom, 14)
-                    if !kids.on && first.isEmpty {
-                        Text("Altersfreigabe").font(.inter(13, .bold)).foregroundColor(FF.text2).padding(.bottom, 6)
-                        HStack(spacing: 10) { ForEach([0, 6, 12], id: \.self) { v in ChipButton(label: "FSK \(v)", on: v == max) { max = v } } }.padding(.bottom, 16)
-                    }
-                    Text(kids.on ? "PIN eingeben" : first.isEmpty ? "PIN festlegen (4 Ziffern)" : "PIN wiederholen")
-                        .font(.inter(16, .semibold)).foregroundColor(.white).padding(.bottom, 10)
-                    HStack(spacing: 16 * FF.scale) {
-                        ForEach(0..<4, id: \.self) { i in
-                            Circle().fill(i < pin.count ? Color.white : Color.clear).overlay(Circle().stroke(FF.text2, lineWidth: 2))
-                                .frame(width: 18 * FF.scale, height: 18 * FF.scale)
-                        }
-                    }.padding(.bottom, 16)
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["⌫", "0", "OK"]], id: \.self) { row in
-                            HStack(spacing: 10) {
-                                ForEach(row, id: \.self) { k in GreyButton(label: k, white: k == "OK") { press(k) }.frame(width: 84 * FF.scale) }
-                            }
-                        }
-                    }
-                    if kids.on {
-                        Text("PIN vergessen? App löschen und neu installieren setzt den Kinder-Modus zurück.")
-                            .font(.inter(13)).foregroundColor(FF.text3).padding(.top, 12)
-                    }
+            VStack(spacing: 0) {
+                Image(systemName: kids.on ? "lock.fill" : "figure.and.child.holdinghands")
+                    .font(.system(size: 30 * s, weight: .semibold)).foregroundColor(.white)
+                    .frame(width: 76 * s, height: 76 * s)
+                    .background(Circle().fill(LinearGradient(colors: [FF.violet1, FF.violet2], startPoint: .topLeading, endPoint: .bottomTrailing)))
+                    .padding(.top, 36 * s)
+                Text(kids.on ? "Kinder-Modus ist an" : "Kinder-Modus").font(.inter(28, .bold)).foregroundColor(.white).padding(.top, 18 * s)
+                Text(kids.on ? "Auf diesem Gerät laufen nur Filme und Serien bis FSK \(kids.max). Zum Beenden die PIN eingeben."
+                     : "Nur Filme und Serien bis zur gewählten Altersfreigabe. Wünsche und Nachrichten sind ausgeblendet. Beenden geht nur mit deiner PIN.")
+                    .font(.inter(15)).foregroundColor(FF.text2).multilineTextAlignment(.center).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 340 * s).padding(.top, 8 * s)
+                if !kids.on && first.isEmpty {
+                    HStack(spacing: 10 * s) {
+                        ForEach([0, 6, 12], id: \.self) { v in ChipButton(label: "FSK \(v)", on: v == max) { max = v } }
+                    }.padding(.top, 24 * s)
                 }
-                .padding(.horizontal, FF.pad)
-            }.padding(.bottom, 110)
+                Text(kids.on ? "PIN eingeben" : first.isEmpty ? "PIN festlegen" : "PIN wiederholen")
+                    .font(.inter(17, .semibold)).foregroundColor(.white).padding(.top, 30 * s)
+                HStack(spacing: 18 * s) {
+                    ForEach(0..<4, id: \.self) { i in
+                        Circle().fill(i < pin.count ? Color.white : Color.clear).overlay(Circle().stroke(Color.white.opacity(0.6), lineWidth: 1.5))
+                            .frame(width: 14 * s, height: 14 * s)
+                    }
+                }.padding(.top, 14 * s).animation(.easeOut(duration: 0.12), value: pin)
+                VStack(spacing: 16 * s) {
+                    ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["⌫", "0", "OK"]], id: \.self) { row in
+                        HStack(spacing: 26 * s) { ForEach(row, id: \.self) { k in key(k) } }
+                    }
+                }.padding(.top, 28 * s)
+                if kids.on {
+                    Text("PIN vergessen? App löschen und neu installieren setzt den Kinder-Modus zurück.")
+                        .font(.inter(13)).foregroundColor(FF.text3).multilineTextAlignment(.center).frame(maxWidth: 320 * s).padding(.top, 22 * s)
+                }
+            }
+            .frame(maxWidth: .infinity).padding(.horizontal, FF.pad).padding(.bottom, 120)
         }
         .background(FF.bg.ignoresSafeArea())
+    }
+
+    @ViewBuilder private func key(_ k: String) -> some View {
+        #if os(tvOS)
+        GreyButton(label: k, white: k == "OK") { press(k) }.frame(width: 84 * FF.scale)
+        #else
+        Button { press(k) } label: {
+            Group {
+                if k == "⌫" { Image(systemName: "delete.left").font(.system(size: 22, weight: .medium)) }
+                else { Text(k).font(.inter(k == "OK" ? 18 : 28, k == "OK" ? .bold : .medium)) }
+            }
+            .foregroundColor(k == "OK" ? .black : .white)
+            .frame(width: 74, height: 74)
+            .background(Circle().fill(k == "OK" ? Color.white : (k == "⌫" ? Color.clear : FF.surface)))
+            .overlay(Circle().stroke(k == "OK" || k == "⌫" ? Color.clear : Color.white.opacity(0.12), lineWidth: 1))
+            .contentShape(Circle())
+        }.buttonStyle(PressStyle())
+        #endif
     }
 }

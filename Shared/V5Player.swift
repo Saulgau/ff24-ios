@@ -8,20 +8,53 @@ struct PlayerOverlay5: View {
     @ObservedObject var m: PlayerModel
     @State private var panel = ""      // "", main, audio, subs, speed
     @State private var drag: Double? = nil
+    @State private var locked = false     // „Bedienelemente sperren“ (Vorlage IMG_0700)
+    @State private var lockHint = false
+    @State private var flash = 0          // −1/+1: kleines Spul-Symbol am Rand (Vorlage IMG_0714)
+    @State private var flashN = 0
 
     var body: some View {
+        if locked { lockLayer } else { main }
+    }
+
+    private var lockLayer: some View {
+        ZStack {
+            Color.clear.contentShape(Rectangle()).ignoresSafeArea().onTapGesture { withAnimation { lockHint = true }; hideLockHint() }
+            if lockHint {
+                Button { withAnimation { locked = false; lockHint = false }; m.touched() } label: {
+                    VStack(spacing: 8) {
+                        Image(systemName: "lock.fill").font(.system(size: 20)).foregroundColor(.white).frame(width: 52, height: 52).glass5(Circle())
+                        Text("Tippen zum Entsperren").font(.inter(12, .medium)).foregroundColor(.white)
+                    }
+                }.buttonStyle(Shrink5()).transition(.opacity)
+            }
+        }
+    }
+    private func hideLockHint() { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation { lockHint = false } } }
+
+    private var main: some View {
         ZStack {
             Color.clear.contentShape(Rectangle()).ignoresSafeArea()
-                .gesture(SpatialTapGesture(count: 2).onEnded { v in m.touched(); m.seekBy(v.location.x < UIScreen.main.bounds.width / 2 ? -10 : 10) }
+                .gesture(SpatialTapGesture(count: 2).onEnded { v in let d = v.location.x < UIScreen.main.bounds.width / 2 ? -10 : 10; m.seekBy(Double(d)); showFlash(d) }
                     .exclusively(before: TapGesture().onEnded { if !panel.isEmpty { panel = "" } else { m.tapScreen() } }))
             Color.black.opacity(m.visible ? 0.42 : 0).ignoresSafeArea().allowsHitTesting(false).animation(.easeOut(duration: 0.22), value: m.visible)
             if m.loading && !m.visible { Spinner5(size: 46) }
+            if flash != 0 {
+                Image(systemName: flash < 0 ? "gobackward.10" : "goforward.10").font(.system(size: 22)).foregroundColor(.white.opacity(0.9))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: flash < 0 ? .leading : .trailing)
+                    .padding(.horizontal, 44).allowsHitTesting(false).transition(.opacity)
+            }
+            // Owner 2026-12-26 (Vorlage IMG_0713): beim Start oben links Altersfreigabe + Hinweise, je mit farbigem Strich
+            if m.rating && !m.visible, let i = m.info, !i.fskR.isEmpty { rating(i).transition(.opacity) }
             if m.visible { controls.transition(.opacity) }
             if !m.visible && m.showSkip { skipPill.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 40).padding(.bottom, 30) }
+            // Owner: Menü offen + irgendwo ins Bild tippen → nur Menü schließen (nicht Pause/Spulen auslösen)
+            if !panel.isEmpty { Color.clear.contentShape(Rectangle()).ignoresSafeArea().onTapGesture { panel = "" } }
             if !panel.isEmpty { menu.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 22).padding(.trailing, 40).transition(.opacity) }
         }
         .animation(.easeOut(duration: 0.2), value: m.visible)
         .animation(.easeOut(duration: 0.15), value: panel)
+        .animation(.easeOut(duration: 0.4), value: m.rating)
         .onChange(of: panel) { p in if !p.isEmpty { m.touched() } }
     }
 
@@ -62,6 +95,30 @@ struct PlayerOverlay5: View {
                 Button { m.touched(); m.seekBy(10) } label: { Image(systemName: "goforward.10").font(.system(size: 30)).foregroundColor(.white) }
             }
         }
+    }
+
+    private func showFlash(_ d: Int) {
+        flashN += 1; let n = flashN
+        withAnimation(.easeOut(duration: 0.12)) { flash = d < 0 ? -1 : 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if n == flashN { withAnimation(.easeOut(duration: 0.25)) { flash = 0 } } }
+    }
+
+    private func rating(_ i: PlayInfo) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            bar(Text(i.fskR).font(.inter(17, .semibold)))
+            if !i.fskD.isEmpty { bar(Text(i.fskD).font(.inter(15)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)) }
+        }
+        .foregroundColor(.white).shadow(color: .black.opacity(0.6), radius: 4)
+        .frame(maxWidth: 620, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.leading, 60).padding(.top, 20)
+        .allowsHitTesting(false)
+    }
+    private func bar(_ t: Text) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Rectangle().fill(V5.accent).frame(width: 3)
+            t
+        }.fixedSize(horizontal: false, vertical: true)
     }
 
     private var skipPill: some View {
@@ -115,6 +172,13 @@ struct PlayerOverlay5: View {
                 item("Audio-Sprachen", arrow: true) { panel = "audio" }
                 item("Untertitel", arrow: true) { panel = "subs" }
                 item("Geschwindigkeit", value: spdTxt(m.speed), arrow: true) { panel = "speed" }
+                Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1).padding(.vertical, 4)
+                Button { panel = ""; withAnimation { locked = true; lockHint = true }; m.tapScreen(); hideLockHint() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "lock.fill").font(.system(size: 12))
+                        Text("Bedienelemente sperren").font(.inter(13))
+                    }.foregroundColor(V5.text2).frame(maxWidth: .infinity).padding(.vertical, 8)
+                }
             }
         }
         .padding(.vertical, 8).frame(width: 240)
