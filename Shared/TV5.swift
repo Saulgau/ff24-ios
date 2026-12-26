@@ -292,7 +292,7 @@ struct TV5Root: View {
         case "filme": Home5TV(kind: "filme")
         case "serien": Home5TV(kind: "serien")
         case "merkliste": Home5TV(kind: "merkliste")
-        case "suche": SearchView().padding(.top, 40)
+        case "suche": Search5TV()
         case "wuensche": WishesView().padding(.top, 40)
         case "kinder": KidsView().padding(.top, 40)
         case "konto": AccountView().padding(.top, 40)
@@ -575,6 +575,47 @@ struct Home5TV: View {
         let soonL = list.filter { $0.soon == 1 }.sorted(by: byAdded)
         if !soonL.isEmpty { r.append(Row5TV(id: "bald", title: "Demnächst", items: Array(soonL.prefix(30)))) }
         return r.filter { !$0.items.isEmpty }
+    }
+}
+
+// MARK: - Suche (dunkles Feld wie die Handy-App, Treffer sofort als Poster-Raster)
+
+struct Search5TV: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @State private var q = ""
+    @FocusState private var focus: String?
+    var body: some View {
+        let t = q.trimmingCharacters(in: .whitespaces)
+        let res = t.isEmpty ? Array(store.web.top + store.web.all.filter { $0.soon == 0 }.sorted { $0.rating * log10(10 + Double($0.votes)) > $1.rating * log10(10 + Double($1.votes)) }.prefix(40))
+                            : Array(searchItems(store.web.all, t).prefix(84))
+        let uniq = res.reduce(into: [Item]()) { if !$0.contains($1) { $0.append($1) } }
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 18) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 30, weight: .semibold)).foregroundColor(TV5.text2)
+                    TextField("Titel, Schauspieler oder Genre suchen", text: $q).font(.tv(30)).foregroundColor(.white)
+                        .focused($focus, equals: "feld")
+                }
+                .padding(.horizontal, 26).frame(height: 90)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x232A33)))
+                .padding(.horizontal, TV5.side).padding(.top, 60)
+                .focusSection()
+                Text(t.isEmpty ? "Beliebte Suchanfragen" : (uniq.isEmpty ? "Keine Treffer für „\(t)“" : "Ergebnisse"))
+                    .font(.tv(32, .semibold)).foregroundColor(.white).padding(.leading, TV5.side).padding(.top, 50)
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(TV5.pw), spacing: 34), count: 6), spacing: 50) {
+                    ForEach(uniq, id: \.key) { it in
+                        Button { router.open(it) } label: { Poster5TV(it: it) }
+                            .buttonStyle(Lift5()).focused($focus, equals: "r|" + it.key)
+                            .contextMenu { Menu4Items(it: it) }
+                    }
+                }
+                .padding(.horizontal, TV5.side).padding(.vertical, 34)
+                .focusSection()
+                Color.clear.frame(height: 200)
+            }
+        }
+        .background(TV5.bg.ignoresSafeArea())
     }
 }
 
