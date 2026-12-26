@@ -1,0 +1,143 @@
+#if os(iOS)
+import SwiftUI
+
+// 2026-12-26 Owner: Handy-Player im Aufbau der Vorlage (IMG_0697–0714, 0729–0733), wie Android PlayerUi5.kt.
+// ✕ oben links (Glas), oben rechts Zahnrad (Glas), Mitte −10 · Play/Pause (beim Laden Lila-Kringel) · +10,
+// unten Folgen-Zeile, Titel, Nächste Folge, Zeitleiste; weiße Pille „INTRO ÜBERSPRINGEN“; Menü-Karte oben rechts.
+struct PlayerOverlay5: View {
+    @ObservedObject var m: PlayerModel
+    @State private var panel = ""      // "", main, audio, subs, speed
+    @State private var drag: Double? = nil
+
+    var body: some View {
+        ZStack {
+            Color.clear.contentShape(Rectangle()).ignoresSafeArea()
+                .gesture(SpatialTapGesture(count: 2).onEnded { v in m.touched(); m.seekBy(v.location.x < UIScreen.main.bounds.width / 2 ? -10 : 10) }
+                    .exclusively(before: TapGesture().onEnded { if !panel.isEmpty { panel = "" } else { m.tapScreen() } }))
+            Color.black.opacity(m.visible ? 0.42 : 0).ignoresSafeArea().allowsHitTesting(false).animation(.easeOut(duration: 0.22), value: m.visible)
+            if m.loading && !m.visible { Spinner5(size: 46) }
+            if m.visible { controls.transition(.opacity) }
+            if !m.visible && m.showSkip { skipPill.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 40).padding(.bottom, 30) }
+            if !panel.isEmpty { menu.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 22).padding(.trailing, 40).transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.2), value: m.visible)
+        .animation(.easeOut(duration: 0.15), value: panel)
+        .onChange(of: panel) { p in if !p.isEmpty { m.touched() } }
+    }
+
+    private var controls: some View {
+        ZStack {
+            VStack {
+                HStack {
+                    Button { m.onClose?() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundColor(.white).frame(width: 36, height: 36).glass5() }.buttonStyle(Shrink5())
+                    Spacer()
+                    HStack(spacing: 16) {
+                        AirPlayButton().frame(width: 24, height: 24)
+                        Button { m.touched(); panel = panel.isEmpty ? "main" : "" } label: { Image(systemName: "gearshape.fill").font(.system(size: 19)).foregroundColor(.white) }
+                    }.padding(.horizontal, 12).frame(height: 36).glass5(Capsule())
+                }
+                Spacer()
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let i = m.info, let s = i.season { Text("S\(s):F\(i.ep ?? 1) \(i.sub.components(separatedBy: " · ").last ?? i.sub)").font(.inter(11)).foregroundColor(.white).lineLimit(1) }
+                        Text(m.info?.title ?? "").font(.inter(17, .semibold)).foregroundColor(.white).lineLimit(1)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 10) {
+                        if m.showSkip { skipPill }
+                        if m.info?.next != nil { Button { m.playNext() } label: { Image(systemName: "forward.end.fill").font(.system(size: 20)).foregroundColor(.white) } }
+                    }
+                }
+                seekBar.padding(.top, 12)
+            }
+            .padding(.horizontal, 40).padding(.vertical, 22)
+            HStack(spacing: 70) {
+                Button { m.touched(); m.seekBy(-10) } label: { Image(systemName: "gobackward.10").font(.system(size: 30)).foregroundColor(.white) }
+                Button { m.touched(); m.toggle() } label: {
+                    ZStack {
+                        if m.loading { Spinner5(size: 44) }
+                        else { Image(systemName: m.playing ? "pause.fill" : "play.fill").font(.system(size: 44)).foregroundColor(.white) }
+                    }.frame(width: 56, height: 56)
+                }
+                Button { m.touched(); m.seekBy(10) } label: { Image(systemName: "goforward.10").font(.system(size: 30)).foregroundColor(.white) }
+            }
+        }
+    }
+
+    private var skipPill: some View {
+        Button { m.skipIntro() } label: {
+            Text(m.skipLabel.uppercased()).font(.inter(12, .bold)).tracking(1.6).foregroundColor(.black).padding(.horizontal, 20).frame(height: 42).background(Capsule().fill(Color.white))
+        }.buttonStyle(Shrink5())
+    }
+
+    private var seekBar: some View {
+        let dur = max(m.dur, 1)
+        let shown = drag ?? (m.scrub ?? m.pos)
+        return HStack(spacing: 10) {
+            Text(fmt(shown)).font(.inter(11)).foregroundColor(V5.text2).frame(width: 44, alignment: .leading)
+            GeometryReader { g in
+                let w = g.size.width
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.3)).frame(height: 4)
+                    Capsule().fill(Color.white.opacity(0.45)).frame(width: w * CGFloat(min(1, m.buffered / dur)), height: 4)
+                    Capsule().fill(V5.accent).frame(width: w * CGFloat(min(1, shown / dur)), height: 4)
+                    Circle().fill(Color.white).frame(width: 14, height: 14).offset(x: w * CGFloat(min(1, shown / dur)) - 7)
+                }
+                .frame(maxHeight: .infinity).contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in m.touched(); drag = max(0, min(dur, Double(v.location.x / w) * dur)) }
+                    .onEnded { _ in if let d = drag { m.seekTo(d) }; drag = nil })
+            }.frame(height: 28)
+            Text(fmt(m.dur)).font(.inter(11)).foregroundColor(V5.text2)
+        }
+    }
+
+    private func fmt(_ s: Double) -> String {
+        let t = Int(max(0, s)); let h = t / 3600, mi = (t % 3600) / 60, se = t % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, mi, se) : String(format: "%d:%02d", mi, se)
+    }
+
+    private var menu: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switch panel {
+            case "audio":
+                head("Audio-Sprachen")
+                let opts = m.audioOpts.isEmpty ? [(name: "Deutsch", on: true)] : m.audioOpts
+                ForEach(Array(opts.enumerated()), id: \.offset) { i, o in item(o.name, check: o.on) { m.sheetAct("au:\(i)"); panel = "" } }
+            case "subs":
+                head("Untertitel")
+                item("Aus", check: !(m.ccOn && m.hasCc)) { m.sheetAct("cc:0"); panel = "" }
+                if m.hasCc { item("Deutsch [Forced]", check: m.ccOn) { m.sheetAct("cc:1"); panel = "" } }
+            case "speed":
+                head("Geschwindigkeit")
+                ForEach([Float(0.75), 1, 1.25, 1.5, 2], id: \.self) { r in item(spdTxt(r), check: m.speed == r) { m.setSpeed(r); panel = "" } }
+            default:
+                item("Audio-Sprachen", arrow: true) { panel = "audio" }
+                item("Untertitel", arrow: true) { panel = "subs" }
+                item("Geschwindigkeit", value: spdTxt(m.speed), arrow: true) { panel = "speed" }
+            }
+        }
+        .padding(.vertical, 8).frame(width: 240)
+        .background(RoundedRectangle(cornerRadius: 16).fill(.ultraThinMaterial)).background(RoundedRectangle(cornerRadius: 16).fill(Color(hex: 0x222428, alpha: 0.8)))
+    }
+    private func head(_ t: String) -> some View {
+        Button { panel = "main" } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(t).font(.inter(15, .semibold)).foregroundColor(.white).padding(.top, 6)
+                Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
+            }.padding(.horizontal, 16)
+        }
+    }
+    private func item(_ l: String, value: String? = nil, check: Bool = false, arrow: Bool = false, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            HStack(spacing: 0) {
+                Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundColor(V5.accent).opacity(check ? 1 : 0).frame(width: 28, alignment: .leading)
+                Text(l).font(.inter(15)).foregroundColor(.white).lineLimit(1)
+                Spacer()
+                if let value { Text(value).font(.inter(13)).foregroundColor(V5.text2).padding(.trailing, 6) }
+                if arrow { Image(systemName: "chevron.right").font(.system(size: 12)).foregroundColor(V5.text2) }
+            }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
+        }
+    }
+}
+#endif

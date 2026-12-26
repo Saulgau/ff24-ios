@@ -41,6 +41,9 @@ struct PlayerView: View {
                     }
                     #if os(tvOS) && FF24NEU
                     NeuPlayerOverlay(m: m, onReport: { m.pauseNow(); report = true })
+                    #elseif os(iOS)
+                    // 2026-12-26 Owner: Handy-Player v5 (Vorlage); iPad/alt per app-config ui.v5 = false
+                    if RemoteCfg.bool("ui.v5", true) && !L.tv { PlayerOverlay5(m: m) } else { PlayerOverlay(m: m, L: L, onReport: { m.pauseNow(); report = true }) }
                     #else
                     PlayerOverlay(m: m, L: L, onReport: { m.pauseNow(); report = true })
                     #endif

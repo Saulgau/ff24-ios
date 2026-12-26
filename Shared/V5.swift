@@ -25,12 +25,9 @@ enum V5 {
 /// Owner „Buttons alles Mica-Effekt“: Glas-Knopf (System-Weichzeichner + milchiger Verlauf + Lichtkante).
 struct Glass5<S: Shape>: ViewModifier {
     var shape: S
+    // Owner 2026-12-26: ALLE Knöpfe genau wie die Chips oben auf der Startseite (dunkel, feiner Rand)
     func body(content: Content) -> some View {
-        content
-            .background(shape.fill(LinearGradient(colors: [Color.white.opacity(0.25), Color(hex: 0xB89CFF, alpha: 0.12), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom)))
-            .background(.ultraThinMaterial, in: shape)
-            .overlay(shape.stroke(LinearGradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0.06), Color.white.opacity(0.18)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .clipShape(shape)
+        content.background(shape.fill(V5.chip.opacity(0.92))).overlay(shape.stroke(V5.chipLine, lineWidth: 1)).clipShape(shape)
     }
 }
 extension View {
