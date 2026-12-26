@@ -285,7 +285,10 @@ struct Root: View {
         // Fernseher: Reiter oben (tvOS-Standard), Detailseiten legen sich darüber
         // 2026-10-20: eigene Fernseh-Oberfläche (Prime-Aufbau im FF24-Design) statt System-Reitern
         stack {
-            if RemoteCfg.bool("ui.v4", true) {
+            if TV5.on {
+                // 2026-12-26 Owner: neue Apple-TV-App im Look der Handy-App v5 (TV5.swift), noch nicht veröffentlicht
+                TV5Root()
+            } else if RemoteCfg.bool("ui.v4", true) {
                 // 2026-12-24 Owner: Apple TV genau wie die neue Android-TV-Oberfläche (TV4.swift)
                 TV4Root()
             } else {
@@ -410,7 +413,7 @@ struct Root: View {
                         #elseif os(iOS)
                         case .title(let k): v5 ? AnyView(Detail5(key: k)) : AnyView(DetailView(key: k))
                         #else
-                        case .title(let k): DetailView(key: k)
+                        case .title(let k): TV5.on ? AnyView(Detail5TV(key: k)) : AnyView(DetailView(key: k))
                         #endif
                         #if os(iOS)
                         case .list(let kind, let g, let s): v5 ? AnyView(Grid5(kind: kind, g: g, s: s)) : AnyView(ListView(kind: kind, g: g, s: s))
