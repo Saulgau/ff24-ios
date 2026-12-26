@@ -197,7 +197,7 @@ struct Detail5: View {
                         }
                     }
                     Spacer()
-                    if e.ok && !KidsCfg.active { EpisodeDownloadIcon(seriesId: it.id, season: cur, ep: e.n) }
+                    if e.ok && !KidsCfg.active { EpisodeDownloadIcon(id: it.id, season: cur, ep: e.n) }
                 }
                 if !e.desc.isEmpty { Text(e.desc).font(.inter(13)).foregroundColor(V5.text2).lineLimit(3).multilineTextAlignment(.leading) }
             }.padding(.horizontal, 20).padding(.vertical, 10)
