@@ -128,7 +128,7 @@ struct PlayerOverlay5: View {
         .padding(.leading, 60).padding(.top, 20)
         .allowsHitTesting(false)
     }
-    private func bar(_ t: Text) -> some View {
+    private func bar<T: View>(_ t: T) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Rectangle().fill(V5.accent).frame(width: 3)
             t

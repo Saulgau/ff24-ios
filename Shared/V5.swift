@@ -390,7 +390,7 @@ struct Taste5 {
     private(set) var seen = Set<String>()
     private let seed: UInt64
     private let fresh: String     // yyyy-MM-dd vor 30 Tagen (Stringvergleich mit Item.added)
-    init(_ store: Store) {
+    @MainActor init(_ store: Store) {
         let day = UInt64(Date().timeIntervalSince1970 / 86400)
         var h: UInt64 = 1469598103934665603
         for b in (store.user?.id ?? "gast").utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
