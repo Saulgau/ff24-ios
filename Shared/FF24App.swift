@@ -314,14 +314,14 @@ struct Root: View {
                 TabBar5()
                 if let p = router.picker {
                     Picker5(options: p.options, sel: p.sel) { o in router.picker = nil; p.pick(o) } close: { router.picker = nil }
-                        .transition(.opacity).zIndex(5)
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.04)), removal: .opacity.combined(with: .scale(scale: 0.97)))).zIndex(5)
                 }
                 if welcome && store.user == nil {
                     Login5(onSkip: { UserDefaults.standard.set(true, forKey: "v5_welcome_seen"); welcome = false },
                            onDone: { UserDefaults.standard.set(true, forKey: "v5_welcome_seen"); welcome = false }).transition(.opacity)
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: router.picker?.id)
+            .animation(.spring(response: 0.32, dampingFraction: 0.9), value: router.picker?.id)
             .background(V5.bg.ignoresSafeArea())
             .overlay(SnowOverlay().allowsHitTesting(false))
             .fullScreenCover(item: $router.shown) { PlayerView(req: $0) }

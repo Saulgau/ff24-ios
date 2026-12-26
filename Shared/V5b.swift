@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import PhotosUI
 
 // 2026-12-26 v5 Teil 2: Detail, Suche, Wünsche, Profil, Meine Liste, Einstellungen, Konto, Downloads, Anmeldung.
 
@@ -57,6 +58,7 @@ struct Detail5: View {
                             else if let t = trailer { act("film.fill", "TRAILER") { router.trailer(it, t) } }
                             act(store.inList(it) ? "checkmark" : "plus", "MEINE LISTE", tint: store.inList(it) ? V5.accent : .white) {
                                 if store.user == nil { router.go(.login(register: false)); return }
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 Task { _ = await store.toggleWatchlist(it) }
                             }
                             if !it.isSeries && it.soon == 0 && !KidsCfg.active { filmDl(it) }
@@ -121,9 +123,13 @@ struct Detail5: View {
     private func act(_ ic: String, _ label: String, tint: Color = .white, _ a: @escaping () -> Void) -> some View {
         Button(action: a) {
             VStack(spacing: 6) {
+                // Vorlage-Video: Symbolwechsel (+ → ✓) dreht/federt statt hart umzuspringen
                 Image(systemName: ic).font(.system(size: 22, weight: .semibold)).foregroundColor(tint).frame(height: 26)
+                    .id(ic).transition(.asymmetric(insertion: .scale(scale: 0.3).combined(with: .opacity).animation(.spring(response: 0.35, dampingFraction: 0.55)),
+                                                   removal: .scale(scale: 1.4).combined(with: .opacity).animation(.easeOut(duration: 0.15))))
                 Text(label).font(.inter(10, .medium)).foregroundColor(.white).multilineTextAlignment(.center)
             }.frame(minWidth: 64)
+            .animation(.spring(response: 0.35, dampingFraction: 0.6), value: ic)
         }.buttonStyle(Shrink5())
     }
 
@@ -318,18 +324,8 @@ struct Wishes5: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ZStack {
-                    LinearGradient(colors: [Color(hex: 0x1A1033), V5.bg], startPoint: .top, endPoint: .bottom)
-                    // Owner: Lila soll weich in den Hintergrund auslaufen, keine Kante unten
-                    ZStack {
-                        RadialGradient(colors: [Color(hex: 0x7C3AED, alpha: 0.6), .clear], center: UnitPoint(x: 0.12, y: 0.28), startRadius: 0, endRadius: 240)
-                        RadialGradient(colors: [Color(hex: 0xA855F7, alpha: 0.4), .clear], center: UnitPoint(x: 0.85, y: 0.15), startRadius: 0, endRadius: 200)
-                    }.mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.35), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                    HStack(spacing: 12) {
-                        Image(systemName: "bolt.fill").font(.system(size: 30)).foregroundColor(Color(hex: 0x151A24)).frame(width: 62, height: 62).background(Circle().fill(Color.white))
-                        Text("wünsche").font(.inter(52, .bold)).foregroundColor(.white)
-                    }.padding(.top, 40)
-                }.frame(height: 230)
+                // Owner 2026-12-26: kein Lila-Kopf mehr – normale Milchglas-Leiste „Wünsche“ wie die anderen Seiten
+                Color.clear.frame(height: 70)
                 // Suche: Film · Serie · Doku
                 HStack(spacing: 8) {
                     ForEach([("movie", "Film"), ("tv", "Serie"), ("doku", "Doku")], id: \.0) { k, l in
@@ -369,6 +365,7 @@ struct Wishes5: View {
                 Color.clear.frame(height: 110)
             }
         }
+        .overlay(alignment: .top) { TopBar5(title: "Wünsche", back: nil) }
         .background(V5.bg.ignoresSafeArea())
         .task(id: store.user?.id) {
             guard let uid = store.user?.id else { mine = []; return }
@@ -388,7 +385,8 @@ struct Wishes5: View {
     private func wishRow(_ o: J) -> some View {
         let st = o.s("status")
         let p = o.s("poster").hasPrefix("/") ? "https://image.tmdb.org/t/p/w342" + o.s("poster") : o.s("poster")
-        let hit = store.web.all.first { $0.title.caseInsensitiveCompare(o.s("title")) == .orderedSame }
+        let wt = o.s("title").lowercased()
+        let hit = store.web.all.first { $0.title.lowercased() == wt } ?? (wt.count > 6 ? store.web.all.first { $0.title.lowercased().hasPrefix(wt) || wt.hasPrefix($0.title.lowercased()) && $0.title.count > 6 } : nil)
         let (label, color): (String, Color) = {
             switch st {
             case "fulfilled": return ("Erfüllt", Color(hex: 0x22C55E))
@@ -400,7 +398,12 @@ struct Wishes5: View {
         let date = o.s("created").prefix(10).split(separator: "-").reversed().joined(separator: ".")
         return Button { if st == "fulfilled", let hit { router.open(hit) } } label: {
             HStack(spacing: 14) {
-                ZStack { V5.card; Img(url: hit?.poster ?? p, fallback: p) }.frame(width: 56, height: 84).clipShape(RoundedRectangle(cornerRadius: 4))
+                ZStack {
+                    // ohne Bild (z. B. Mediathek-Wunsch ohne TMDB) nie leer: Lila-Kachel mit Symbol
+                    LinearGradient(colors: [Color(hex: 0x2A1B4A), V5.card], startPoint: .top, endPoint: .bottom)
+                    Image(systemName: o.s("type") == "tv" ? "tv" : (o.b("doku") ? "globe.europe.africa" : "film")).font(.system(size: 20)).foregroundColor(V5.text2)
+                    Img(url: hit?.poster ?? p, fallback: p)
+                }.frame(width: 56, height: 84).clipShape(RoundedRectangle(cornerRadius: 4))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(o.s("title")).font(.inter(16, .bold)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
                     Text([o.s("year"), date.isEmpty ? "" : "gewünscht am \(date)"].filter { !$0.isEmpty }.joined(separator: " · ")).font(.inter(13)).foregroundColor(V5.text2).lineLimit(1)
@@ -440,13 +443,12 @@ struct Profile5: View {
                         }
                     }.padding(.top, 36)
                     Button { store.user == nil ? router.go(.login(register: false)) : router.go(.konto5) } label: {
-                        Text(store.user == nil ? "ANMELDEN" : "PROFIL BEARBEITEN").font(.inter(15, .bold)).tracking(1.8).foregroundColor(.white).padding(.horizontal, 32).frame(height: 48).glass5(Capsule())
+                        Text(store.user == nil ? "ANMELDEN" : "KONTO BEARBEITEN").font(.inter(15, .bold)).tracking(1.8).foregroundColor(.white).padding(.horizontal, 32).frame(height: 48).glass5(Capsule())
                     }.buttonStyle(Shrink5()).padding(.top, 18).padding(.bottom, 20)
                     row5("Meine Liste") { router.go(.mylist5) }
                     if !kids.on { row5("Downloads") { router.switchTab("downloads") } }
                     row5("Benachrichtigungen", badge: store.unread > 0 ? "\(store.unread)" : nil) { router.switchTab("nachrichten") }
                     row5("App-Einstellungen") { router.go(.appsettings5) }
-                    row5("Konto") { store.user == nil ? router.go(.login(register: false)) : router.go(.konto5) }
                     row5("Hilfe-Center") { router.go(.support) }
                     if store.user != nil { row5("Ausloggen", arrow: false) { askLogout = true } }
                     Text("Version: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")+\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")")
@@ -580,12 +582,11 @@ struct Konto5: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Color.clear.frame(height: 56)
-                    Text("FilmFrei24-Konto").font(.inter(11, .medium)).foregroundColor(V5.text2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 13).background(V5.section)
+                    KontoEdit5()
+                    section5("Anmeldung")
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(store.user?.email ?? "").font(.inter(15, .semibold)).foregroundColor(.white)
                         if store.user?.hasPassword == true { Text("Passwort: **********").font(.inter(15, .semibold)).foregroundColor(.white) }
-                        Rectangle().fill(V5.line).frame(height: 1).padding(.top, 8)
-                        Button { router.go(.settings) } label: { Text("Passwort ändern").font(.inter(15, .semibold)).foregroundColor(V5.link) }.padding(.top, 8)
+                        Button { router.go(.settings) } label: { Text("Passwort ändern").font(.inter(15, .semibold)).foregroundColor(V5.link) }.padding(.top, 4)
                     }.padding(.horizontal, 16).padding(.vertical, 14)
                     section5("Mitgliedschaft")
                     row5(store.user?.label.isEmpty == false ? store.user!.label : (store.user?.tier == "user" ? "FilmFrei24 Kostenlos" : "FilmFrei24 Unterstützer")) { router.browser("\(BASE)/#/konto") }
@@ -598,7 +599,7 @@ struct Konto5: View {
                     Color.clear.frame(height: 110)
                 }
             }
-            TopBar5(title: "Konto", back: { if !router.path.isEmpty { router.path.removeLast() } })
+            TopBar5(title: "Konto bearbeiten", back: { if !router.path.isEmpty { router.path.removeLast() } })
             if let c = confirm {
                 Dialog5(title: "\(c.1)?", text: "Das lässt sich nicht rückgängig machen.", cancel: "Abbrechen", ok: "Leeren", onCancel: { confirm = nil }, onOk: {
                     confirm = nil; Task { router.toast = await store.clearProgress(c.0) ? "\(c.1): erledigt" : "Konnte nicht geleert werden" }
@@ -607,6 +608,108 @@ struct Konto5: View {
         }
         .background(V5.bg.ignoresSafeArea())
         .task { mail = await API.getObj("/api/email_prefs.php").b("new_films") }
+    }
+}
+
+/// 2026-12-26 Owner: „Konto bearbeiten“ – Profilbild, Name und E-Mail (nur mit Code an die neue Adresse), alles auf dem Server
+/// (app.php profile_update / email_change_request / email_change_confirm, Bild über avatar_upload.php) → gilt auf Website und allen Apps.
+struct KontoEdit5: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @State private var name = ""
+    @State private var mail = ""
+    @State private var code = ""
+    @State private var codeFor = ""        // neue Adresse, an die ein Code ging
+    @State private var busy = false
+    @State private var photo: PhotosPickerItem?
+    var body: some View {
+        VStack(spacing: 0) {
+            PhotosPicker(selection: $photo, matching: .images) {
+                ZStack(alignment: .bottomTrailing) {
+                    Avatar(user: store.user, size: 96)
+                    Image(systemName: "camera.fill").font(.system(size: 13)).foregroundColor(.black).frame(width: 30, height: 30).background(Circle().fill(Color.white))
+                }
+            }.padding(.top, 20)
+            Text("Profilbild ändern").font(.inter(13, .medium)).foregroundColor(V5.link).padding(.top, 8)
+
+            field("Name") {
+                TextField("", text: $name, prompt: Text("Dein Name").foregroundColor(V5.text2)).textContentType(.name).submitLabel(.done).onSubmit(saveName)
+            } action: { if name.trimmingCharacters(in: .whitespaces) != (store.user?.name ?? "") { pill("Speichern", saveName) } }
+
+            field("E-Mail") {
+                TextField("", text: $mail, prompt: Text("name@beispiel.de").foregroundColor(V5.text2)).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+            } action: { if !mail.isEmpty && mail.lowercased() != (store.user?.email ?? "").lowercased() && codeFor != mail.lowercased() { pill("Ändern", askMail) } }
+
+            if !codeFor.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Wir haben einen 6-stelligen Code an \(codeFor) geschickt. Gib ihn hier ein, dann wird die neue Adresse übernommen.").font(.inter(13)).foregroundColor(V5.text2).fixedSize(horizontal: false, vertical: true)
+                    CodeBoxes5(code: $code, done: confirmMail)
+                    HStack {
+                        Button("Neuen Code senden", action: askMail).font(.inter(13, .semibold)).foregroundColor(V5.link)
+                        Spacer()
+                        Button("Abbrechen") { codeFor = ""; code = ""; mail = store.user?.email ?? "" }.font(.inter(13)).foregroundColor(V5.text2)
+                    }
+                }.padding(.horizontal, 16).padding(.top, 12)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 16)
+        .disabled(busy).opacity(busy ? 0.6 : 1)
+        .onAppear { name = store.user?.name ?? ""; mail = store.user?.email ?? "" }
+        .onChange(of: photo) { p in
+            guard let p else { return }
+            Task {
+                busy = true; defer { busy = false; photo = nil }
+                guard let data = try? await p.loadTransferable(type: Data.self), let img = UIImage(data: data) else { router.toast = "Bild konnte nicht geladen werden"; return }
+                // quadratisch zuschneiden + verkleinern (max. 600 px), damit der Upload schnell ist
+                let side = min(img.size.width, img.size.height)
+                let crop = CGRect(x: (img.size.width - side) / 2, y: (img.size.height - side) / 2, width: side, height: side)
+                let out = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600)).image { _ in
+                    img.draw(in: CGRect(x: -crop.minX * 600 / side, y: -crop.minY * 600 / side, width: img.size.width * 600 / side, height: img.size.height * 600 / side))
+                }
+                guard let jpg = out.jpegData(compressionQuality: 0.88) else { return }
+                let d = (try? await API.upload("/api/avatar_upload.php", field: "file", filename: "avatar.jpg", mime: "image/jpeg", data: jpg)) ?? [:]
+                if d.b("ok") { await store.refreshMe(); router.toast = "Profilbild gespeichert" } else { router.toast = d.s("error").isEmpty ? "Upload fehlgeschlagen" : d.s("error") }
+            }
+        }
+    }
+
+    private func field<F: View, A: View>(_ label: String, @ViewBuilder _ f: () -> F, @ViewBuilder action: () -> A) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.inter(12, .medium)).foregroundColor(V5.text2)
+            HStack(spacing: 10) {
+                f().font(.inter(16)).foregroundColor(.white)
+                action()
+            }.padding(.horizontal, 12).frame(height: 48).background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x232A33)))
+        }.padding(.horizontal, 16).padding(.top, 18)
+    }
+    private func pill(_ t: String, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) { Text(t).font(.inter(13, .bold)).foregroundColor(.black).padding(.horizontal, 14).frame(height: 32).background(Capsule().fill(Color.white)) }.buttonStyle(Shrink5())
+    }
+    private func saveName() {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard n != store.user?.name else { return }
+        Task {
+            busy = true; defer { busy = false }
+            let o = await API.postObj("/api/app.php?action=profile_update", ["name": n])
+            if o["user"] is J { store.apply(me: o); router.toast = "Name gespeichert" } else { router.toast = o.s("error").isEmpty ? "Konnte nicht gespeichert werden" : o.s("error") }
+        }
+    }
+    private func askMail() {
+        let m = mail.trimmingCharacters(in: .whitespaces).lowercased()
+        Task {
+            busy = true; defer { busy = false }
+            let o = await API.postObj("/api/app.php?action=email_change_request", ["email": m])
+            if o.b("ok") { codeFor = m; code = ""; router.toast = "Code gesendet" } else { router.toast = o.s("error").isEmpty ? "Konnte nicht gesendet werden" : o.s("error") }
+        }
+    }
+    private func confirmMail() {
+        Task {
+            busy = true; defer { busy = false }
+            let o = await API.postObj("/api/app.php?action=email_change_confirm", ["code": code])
+            if o["user"] is J { store.apply(me: o); codeFor = ""; code = ""; mail = store.user?.email ?? ""; router.toast = "E-Mail-Adresse geändert" }
+            else { code = ""; router.toast = o.s("error").isEmpty ? "Code falsch" : o.s("error") }
+        }
     }
 }
 

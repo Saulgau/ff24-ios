@@ -415,8 +415,8 @@ struct ContRow5: View {
                     Button { router.playItem(it) } label: {
                         ZStack(alignment: .trailing) {
                             V5.card
-                            LandArt5(it: it, tag: nil)
-                            Image(systemName: "play.fill").font(.system(size: 16)).foregroundColor(.black).frame(width: 38, height: 38).background(Circle().fill(Color.white)).padding(.trailing, 12)
+                            LandArt5(it: it, tag: nil, centered: true)
+                            Image(systemName: "play.fill").font(.system(size: 16)).foregroundColor(.black).frame(width: 38, height: 38).background(Circle().fill(Color.white)).padding(.trailing, 12).offset(y: 6)
                         }.frame(width: 253, height: 142).clipShape(RoundedRectangle(cornerRadius: 6))
                     }.buttonStyle(Shrink5())
                     ZStack(alignment: .leading) {
@@ -451,9 +451,15 @@ struct LandArt5: View {
     let it: Item
     var tag: String?
     var badge: AnyView? = nil   // eigenes Abzeichen (Wünsche: NEU/ERFÜLLT …) an der Stelle von „Neu“
+    var centered = false        // Weiterschauen (Vorlage IMG_0655): Logo links auf halber Höhe, gegenüber vom Play-Knopf
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            if !it.bc.isEmpty {
+            if !it.bc.isEmpty && centered {
+                Img(url: it.bc, fallback: it.card.isEmpty ? it.hero : it.card)
+                LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.55)], startPoint: .leading, endPoint: .trailing)
+                LogoOrTitle(it: it, size: 15, align: .leading).frame(width: 110, height: 46)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, 12).offset(y: 6)
+            } else if !it.bc.isEmpty {
                 Img(url: it.bc, fallback: it.card.isEmpty ? it.hero : it.card)
                 LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.6)], startPoint: .bottomLeading, endPoint: .topTrailing)
                 VStack(alignment: .leading, spacing: 5) {
