@@ -10,6 +10,8 @@ enum Route: Hashable {
     case mylist5, appsettings5, konto5        // 2026-12-26 v5-Unterseiten
 }
 
+struct TextSheet: Identifiable { let id = UUID(); let title: String; let text: String }
+
 struct PickerSpec: Identifiable {
     let id = UUID()
     let options: [String]
@@ -40,6 +42,7 @@ final class Router: ObservableObject {
     @Published var menuFor: Item?
     /// v5-Auswahl (Staffel/Kategorie) über ALLEM inkl. Tab-Leiste, wie Vorlage IMG_0691
     @Published var picker: PickerSpec?
+    @Published var textSheet: TextSheet?
 
     init() { Router.current = self }
 
@@ -316,12 +319,17 @@ struct Root: View {
                     Picker5(options: p.options, sel: p.sel) { o in router.picker = nil; p.pick(o) } close: { router.picker = nil }
                         .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.04)), removal: .opacity.combined(with: .scale(scale: 0.97)))).zIndex(5)
                 }
+                if let t = router.textSheet {
+                    TextSheet5(sheet: t) { router.textSheet = nil }
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.04)), removal: .opacity.combined(with: .scale(scale: 0.97)))).zIndex(6)
+                }
                 if welcome && store.user == nil {
                     Login5(onSkip: { UserDefaults.standard.set(true, forKey: "v5_welcome_seen"); welcome = false },
                            onDone: { UserDefaults.standard.set(true, forKey: "v5_welcome_seen"); welcome = false }).transition(.opacity)
                 }
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.9), value: router.picker?.id)
+            .animation(.spring(response: 0.32, dampingFraction: 0.9), value: router.textSheet?.id)
             .background(V5.bg.ignoresSafeArea())
             .overlay(SnowOverlay().allowsHitTesting(false))
             .fullScreenCover(item: $router.shown) { PlayerView(req: $0) }

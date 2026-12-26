@@ -190,7 +190,7 @@ struct PhoneRoot5: View {
     /// 2026-12-26 Owner: Tab-/Seitenwechsel darf nicht neu laden – Hauptseiten bleiben am Leben (Scrollstand, Bilder),
     /// werden nur ein-/ausgeblendet. Neu geladen wird nur beim App-Start oder per Runterziehen auf der Startseite.
     @State private var seen: Set<String> = ["home"]
-    private static let kept = ["home", "filme", "serien", "suche", "wuensche", "mein"]
+    private static let kept = ["home", "filme", "serien", "dokus", "suche", "wuensche", "mein"]
     var body: some View {
         let cur = Self.key(router.tab)
         ZStack {
@@ -217,7 +217,7 @@ struct PhoneRoot5: View {
     }
     private static func key(_ t: String) -> String {
         switch t {
-        case "suche", "wuensche", "filme", "serien": return t
+        case "suche", "wuensche", "filme", "serien", "dokus": return t
         case "mein", "konto": return "mein"
         case "kinder", "nachrichten", "downloads", "wuensche-alt": return t
         default: return "home"
@@ -230,6 +230,7 @@ struct PhoneRoot5: View {
         case "wuensche": Wishes5()
         case "filme": Grid5(kind: "filme")
         case "serien": Grid5(kind: "serien")
+        case "dokus": Grid5(kind: "dokus")
         default: Home5()
         }
     }
@@ -241,7 +242,7 @@ struct TabBar5: View {
     @EnvironmentObject var router: Router
     @ObservedObject private var kids = Kids.shared
     var body: some View {
-        let active = ["suche", "wuensche"].contains(router.tab) ? router.tab : (["home", "filme", "serien"].contains(router.tab) ? "home" : "mein")
+        let active = ["suche", "wuensche"].contains(router.tab) ? router.tab : (["home", "filme", "serien", "dokus"].contains(router.tab) ? "home" : "mein")
         HStack(spacing: 0) {
             tab("home", "house.fill", active)
             if !kids.on { tab("wuensche", "bolt.fill", active) }
@@ -285,12 +286,10 @@ struct Home5: View {
                     }
                     Color.clear.frame(height: 110)
                 }
-                // Messung am ganzen Stapel, nicht als Zeile im LazyVStack (wird beim Scrollen entladen → Kopf blieb ohne Hintergrund)
-                .background(GeometryReader { g in Color.clear.preference(key: OffKey.self, value: g.frame(in: .named("home5")).minY) })
+                // Scroll-Position direkt vom UIScrollView (SwiftUI-Messung im Scroll-Inhalt kam auf dem iPhone nicht zuverlässig an → Kopf ohne Milchglas)
+                .background(ScrollOffset5 { off = $0 })
             }
-            .coordinateSpace(name: "home5")
             .refreshable { await store.refresh() }   // Owner: Runterziehen auf der Startseite lädt neu
-            .onPreferenceChange(OffKey.self) { off = $0 }
             HStack {
                 Text("Für dich").font(.inter(24, .bold)).foregroundColor(.white)
                 Spacer()
@@ -320,6 +319,7 @@ struct Home5: View {
             HStack(spacing: 8) {
                 chip("Serien", "tv") { router.switchTab("serien") }
                 chip("Filme", "film.fill") { router.switchTab("filme") }
+                chip("Dokus", "globe.europe.africa") { router.switchTab("dokus") }
                 chip("Neu", nil) { router.list("filme", s: "neu") }
                 chip(kids.on ? "Kinder-Modus beenden" : "Kinder-Modus", nil) { router.switchTab("kinder") }
             }.padding(.horizontal, 16)
@@ -339,10 +339,10 @@ struct Home5: View {
         let all = store.web.all
         let avail = all.filter { $0.soon == 0 && !$0.doku }
         let dokus = all.filter { $0.soon == 0 && $0.doku }
-        let seed = Int(Date().timeIntervalSince1970 / 86400)
-        let emp = Array(avail.sorted(by: byScore).prefix(40)).enumerated().sorted { ($0.offset * 7919 + seed) % 40 < ($1.offset * 7919 + seed) % 40 }.map(\.element).prefix(20)
+        let taste = Taste5(store)
+        let emp = taste.mix(avail, "emp", n: 20)
         Head5(t: "Empfehlungen für dich")
-        hrow { ForEach(Array(emp)) { Poster5(it: $0, w: 253, h: 377, big: true) } }
+        hrow { ForEach(emp) { Poster5(it: $0, w: 253, h: 377, big: true) } }
         if !store.contItems.isEmpty { Head5(t: "Weiterschauen"); ContRow5() }
         let soon = all.filter { $0.soon == 1 && !$0.doku }.sorted(by: byAdded)
         if !soon.isEmpty { Head5(t: "Bald verfügbar"); hrow { ForEach(Array(soon.prefix(20))) { Poster5(it: $0, w: 253, h: 377, big: true) } } }
@@ -358,12 +358,14 @@ struct Home5: View {
         let topF = top10(series: false, avail)
         if !topF.isEmpty { Head5(t: "Top 10 Filme heute in Deutschland"); TopRow5(items: topF) }
         Head5(t: "Derzeit beliebt")
-        hrow { ForEach(Array(avail.filter { $0.votes > 800 }.sorted { $0.rating > $1.rating }.prefix(30))) { Poster5(it: $0, w: 122) } }
+        hrow { ForEach(taste.mix(avail.filter { $0.votes > 800 }, "pop")) { Poster5(it: $0, w: 122) } }
         if !dokus.isEmpty { Head5(t: "Dokus"); hrow { ForEach(Array(dokus.sorted(by: byAdded).prefix(30))) { Land5(it: $0) } } }
-        let counts = Dictionary(grouping: avail.flatMap(\.genres), by: { $0 }).mapValues(\.count).filter { $0.value >= 8 && !$0.key.hasPrefix("Dokument") }.sorted { $0.value > $1.value }.prefix(12)
+        // Genre-Reihen: Reihenfolge nach Geschmack (+ Tageszufall), Inhalt persönlich gemischt statt immer gleich sortiert
+        let counts = Dictionary(grouping: avail.flatMap(\.genres), by: { $0 }).mapValues(\.count).filter { $0.value >= 8 && !$0.key.hasPrefix("Dokument") }
+            .sorted { taste.genreWeight($0.key) * 2 + taste.jitter($0.key, "g") > taste.genreWeight($1.key) * 2 + taste.jitter($1.key, "g") }.prefix(12)
         ForEach(Array(counts.enumerated()), id: \.element.key) { i, g in
             Head5(t: g.key)
-            let l = Array(avail.filter { $0.genres.contains(g.key) }.sorted(by: byScore).prefix(30))
+            let l = taste.mix(avail.filter { $0.genres.contains(g.key) }, "g:" + g.key)
             if i % 5 == 2 { hrow { ForEach(l) { Land5(it: $0) } } } else { hrow { ForEach(l) { Poster5(it: $0, w: 122) } } }
         }
     }
@@ -378,6 +380,85 @@ extension Home5 {
         out += fill.prefix(max(0, 10 - out.count))
         return out
     }
+}
+
+/// 2026-12-26 Owner: „Für dich“ wirklich pro Person + Reihen nicht immer gleich (sah aus, als gäbe es nie Neues).
+/// Geschmack aus Fortschritt (geschaut/zu Ende, stärker gewichtet), Merkliste; täglich + pro Nutzer andere Mischung,
+/// neue Titel (≤ 30 Tage) werden in jede Reihe eingestreut. Ohne Anmeldung: Mischung nur nach Tag.
+struct Taste5 {
+    private var g: [String: Double] = [:]
+    private(set) var seen = Set<String>()
+    private let seed: UInt64
+    private let fresh: String     // yyyy-MM-dd vor 30 Tagen (Stringvergleich mit Item.added)
+    init(_ store: Store) {
+        let day = UInt64(Date().timeIntervalSince1970 / 86400)
+        var h: UInt64 = 1469598103934665603
+        for b in (store.user?.id ?? "gast").utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        seed = h ^ (day &* 0x9E3779B97F4A7C15)
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
+        fresh = f.string(from: Date().addingTimeInterval(-30 * 86400))
+        for p in store.progress.values {
+            let it = p.seriesId != nil ? store.web.by["s:\(p.seriesId!)"] : store.web.by["f:\(p.slug)"]
+            guard let it else { continue }
+            let w = 1 + Double(min(100, max(0, p.pct))) / 100 * 1.5     // zu Ende geschaut zählt mehr
+            for x in it.genres { g[x, default: 0] += w }
+            if !it.isSeries && p.pct >= 90 { seen.insert(it.key) }
+        }
+        for it in store.wlItems { for x in it.genres { g[x, default: 0] += 0.8 } }
+        let mx = g.values.max() ?? 0
+        if mx > 0 { for k in g.keys { g[k]! /= mx } }
+    }
+    var personal: Bool { !g.isEmpty }
+    func affinity(_ it: Item) -> Double {
+        guard !it.genres.isEmpty, personal else { return 0 }
+        return it.genres.reduce(0) { $0 + (g[$1] ?? 0) } / Double(it.genres.count)
+    }
+    func genreWeight(_ genre: String) -> Double { g[genre] ?? 0 }
+    /// 0..1, für jeden Nutzer/Tag anders, aber stabil während des Tages
+    func jitter(_ key: String, _ salt: String) -> Double {
+        var h = seed
+        for b in (salt + key).utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return Double(h % 10_000) / 10_000
+    }
+    func isFresh(_ it: Item) -> Bool { it.added >= fresh }
+    /// persönliche, gemischte Reihe: Qualität + Geschmack + Neuheit + Tageszufall
+    func mix(_ list: [Item], _ salt: String, n: Int = 30) -> [Item] {
+        let pool = list.filter { !seen.contains($0.key) }
+        func val(_ it: Item) -> Double {
+            score(it) / 40 * 1.0 + affinity(it) * 1.2 + (isFresh(it) ? 0.6 : 0) + jitter(it.key, salt) * 0.9
+        }
+        return Array(pool.map { ($0, val($0)) }.sorted { $0.1 > $1.1 }.prefix(n).map { $0.0 })
+    }
+}
+
+/// Liest die Scroll-Position des umgebenden UIScrollView (KVO) – meldet −contentOffset.y (0 oben, negativ beim Runterscrollen).
+struct ScrollOffset5: UIViewRepresentable {
+    let onChange: (CGFloat) -> Void
+    final class V: UIView {
+        var obs: NSKeyValueObservation?
+        var cb: ((CGFloat) -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard obs == nil else { return }
+            var p = superview
+            while let s = p, !(s is UIScrollView) { p = s.superview }
+            guard let sv = p as? UIScrollView else { return }
+            obs = sv.observe(\.contentOffset, options: [.initial, .new]) { [weak self] s, _ in
+                let y = -(s.contentOffset.y + s.adjustedContentInset.top)
+                DispatchQueue.main.async { self?.cb?(y) }
+            }
+        }
+    }
+    func makeUIView(context: Context) -> V { let v = V(); v.isUserInteractionEnabled = false; v.cb = onChange; return v }
+    func updateUIView(_ v: V, context: Context) { v.cb = onChange }
+}
+
+func qual5(_ q: String) -> String {
+    let l = q.lowercased()
+    if l.contains("4k") || l.contains("uhd") { return "4K UHD" }
+    if l.contains("full") { return "Full HD" }
+    if l.contains("sd") { return "SD" }
+    return q.isEmpty ? "HD" : q
 }
 
 func hrow<C: View>(@ViewBuilder _ c: () -> C) -> some View {
@@ -579,7 +660,8 @@ struct Grid5: View {
     @State private var sel = ""
     @State private var picker = false
     var body: some View {
-        let list = kind == "serien" ? store.web.series : store.web.films
+        // Owner 2026-12-26: eigener Bereich „Dokus“; Filme/Serien ohne Dokus
+        let list = kind == "dokus" ? store.web.all.filter { $0.doku } : (kind == "serien" ? store.web.series : store.web.films).filter { !$0.doku }
         let genres = Dictionary(grouping: list.flatMap(\.genres), by: { $0 }).filter { $0.value.count >= 3 }.keys.sorted()
         let cur = sel.isEmpty ? (!g.isEmpty ? g : s == "neu" ? "Neu hinzugefügt" : s == "az" ? "A–Z" : "Empfehlungen") : sel
         let items: [Item] = {
@@ -606,7 +688,7 @@ struct Grid5: View {
                     Color.clear.frame(height: 110)
                 }
             }
-            TopBar5(title: kind == "serien" ? "Serien" : "Filme", back: { if router.path.isEmpty { router.switchTab("home") } else { router.path.removeLast() } },
+            TopBar5(title: kind == "serien" ? "Serien" : kind == "dokus" ? "Dokus" : "Filme", back: { if router.path.isEmpty { router.switchTab("home") } else { router.path.removeLast() } },
                     right: AnyView(Button { router.switchTab("downloads") } label: { DLIcon5() }))
         }
         .background(V5.bg.ignoresSafeArea())
@@ -619,6 +701,24 @@ struct Grid5: View {
 }
 
 /// Vollbild-Auswahl (IMG_0678): dunkel verschwommen, Einträge mittig, ✕ unten.
+/// Ganzer Beschreibungstext im Vollbild (gleicher Look wie Picker5)
+struct TextSheet5: View {
+    let sheet: TextSheet
+    let close: () -> Void
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Rectangle().fill(.ultraThinMaterial).background(Color.black.opacity(0.6)).ignoresSafeArea().onTapGesture(perform: close)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(sheet.title).font(.inter(20, .bold)).foregroundColor(.white)
+                    Text(sheet.text).font(.inter(16)).foregroundColor(Color(hex: 0xE6E8EB)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                }.padding(.horizontal, 28).padding(.top, 90).padding(.bottom, 140).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: 26, weight: .medium)).foregroundColor(.white).frame(width: 56, height: 56) }.padding(.bottom, 24)
+        }
+    }
+}
+
 struct Picker5: View {
     let options: [String]; let sel: String; let pick: (String) -> Void; let close: () -> Void
     var body: some View {

@@ -42,7 +42,7 @@ struct Detail5: View {
                         LogoOrTitle(it: it, size: 28, align: .center).frame(maxWidth: 260).frame(height: 84)
                         HStack(spacing: 5) {
                             if !it.fsk.isEmpty { big(it.fsk) }
-                            if !it.quality.lowercased().contains("sd") { big("HD") }
+                            if !it.quality.isEmpty { big(qual5(it.quality)) }   // Owner: echte Qualität (Full HD/HD/SD/4K), nicht immer „HD“
                             big("5.1")
                         }.padding(.top, 12)
                         Text(metaLong5(it)).font(.inter(13)).foregroundColor(V5.text2).multilineTextAlignment(.center).padding(.top, 6)
@@ -65,9 +65,9 @@ struct Detail5: View {
                         }.padding(.top, 14)
                         if started, it.isSeries, let lp, let s = lp.season, let ep = seasons.first(where: { $0.n == s })?.episodes.first(where: { $0.n == (lp.episode ?? 1) }) {
                             Text("S\(s):F\(ep.n) \(ep.title)").font(.inter(16, .bold)).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 18)
-                            if !ep.desc.isEmpty { Text(ep.desc).font(.inter(16)).foregroundColor(.white).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6) }
+                            if !ep.desc.isEmpty { descText(ep.desc, title: "S\(s):F\(ep.n) \(ep.title)").padding(.top, 6) }
                         } else if !it.desc.isEmpty {
-                            Text(it.desc).font(.inter(17)).foregroundColor(.white).lineLimit(4).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 18)
+                            descText(it.desc, title: it.title).padding(.top, 18)
                         }
                     }
                     .padding(.horizontal, 20)
@@ -84,10 +84,8 @@ struct Detail5: View {
                     }
                     Color.clear.frame(height: 110)
                 }
-                .background(GeometryReader { g in Color.clear.preference(key: DOffKey.self, value: g.frame(in: .named("d5")).minY) })
+                .background(ScrollOffset5 { off = $0 })
             }
-            .coordinateSpace(name: "d5")
-            .onPreferenceChange(DOffKey.self) { off = $0 }
             .background(V5.bg)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .padding(.top, 18)
@@ -119,6 +117,14 @@ struct Detail5: View {
     }
 
     private func big(_ t: String) -> some View { Text(t).font(.inter(13, .bold)).foregroundColor(.white).padding(.horizontal, 6).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: 4).fill(V5.badge)) }
+
+    /// Owner: Beschreibung kleiner, max. 3 Zeilen mit „…“; Tippen öffnet den ganzen Text (Vollbild wie Staffel-Auswahl, ✕ unten)
+    private func descText(_ t: String, title: String) -> some View {
+        Button { router.textSheet = TextSheet(title: title, text: t) } label: {
+            Text(t).font(.inter(15)).foregroundColor(Color(hex: 0xD9DCE1)).lineSpacing(2).lineLimit(3).multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(PressStyle())
+    }
 
     private func act(_ ic: String, _ label: String, tint: Color = .white, _ a: @escaping () -> Void) -> some View {
         Button(action: a) {
@@ -215,8 +221,12 @@ struct Detail5: View {
     }
 
     private func similar(_ it: Item, _ sw: CGFloat) -> some View {
-        let sim = Array(store.web.all.filter { $0 != it && $0.soon == 0 && $0.isSeries == it.isSeries && $0.genres.contains(where: it.genres.contains) }
-            .sorted { Double($0.genres.filter(it.genres.contains).count * 10) + $0.rating > Double($1.genres.filter(it.genres.contains).count * 10) + $1.rating }.prefix(24))
+        // Owner 2026-12-26: zuerst alle anderen Teile der Filmreihe (nach Jahr), dann ähnliche Titel
+        let parts = it.col == 0 ? [] : store.web.all.filter { $0 != it && $0.col == it.col && $0.soon == 0 }.sorted { $0.year < $1.year }
+        let partKeys = Set(parts.map(\.key))
+        let rest = store.web.all.filter { $0 != it && !partKeys.contains($0.key) && $0.soon == 0 && $0.isSeries == it.isSeries && $0.genres.contains(where: it.genres.contains) }
+            .sorted { Double($0.genres.filter(it.genres.contains).count * 10) + $0.rating > Double($1.genres.filter(it.genres.contains).count * 10) + $1.rating }
+        let sim = parts + Array(rest.prefix(max(0, 24 - parts.count)))
         let w = (sw - 60) / 2
         return LazyVGrid(columns: [GridItem(.fixed(w), spacing: 20), GridItem(.fixed(w))], spacing: 20) { ForEach(sim) { Poster5(it: $0, w: w) } }.padding(.top, 16)
     }
@@ -244,7 +254,7 @@ struct Detail5: View {
             field("Genre:", it.genres.joined(separator: ", "))
             if !it.fsk.isEmpty { Text("Altersfreigabe:").font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18); Badge5(t: it.fsk, size: 12).padding(.top, 5) }
             Text("Verfügbar in den folgenden Formaten:").font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18)
-            HStack(spacing: 5) { Badge5(t: it.quality.lowercased().contains("sd") ? "SD" : "HD", size: 12); Badge5(t: "5.1", size: 12) }.padding(.top, 5)
+            HStack(spacing: 5) { Badge5(t: qual5(it.quality), size: 12); Badge5(t: "5.1", size: 12) }.padding(.top, 5)
             if !it.cast.isEmpty {
                 Text("Besetzung:").font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18)
                 ForEach(it.cast.prefix(10), id: \.self) { Text($0).font(.inter(14)).foregroundColor(.white).padding(.top, 3) }
