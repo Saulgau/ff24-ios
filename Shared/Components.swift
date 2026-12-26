@@ -111,24 +111,59 @@ struct FocusStyle: ButtonStyle {
 
 // MARK: - Bilder: dunkle Fläche, weich einblenden, nie ein kaputtes Symbol
 
+/// 2026-12-26 Owner: „alles muss sofort da sein“ – eigener Bild-Lader mit Speicher-Cache (fertig dekodierte Bilder).
+/// Schon geladene Bilder erscheinen beim Zurückkehren sofort ohne Einblenden; Platte/Netz über URLCache.shared.
+final class ImgCache {
+    static let shared = ImgCache()
+    let mem: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.totalCostLimit = 160 << 20; return c }()
+    private var running: [String: Task<UIImage?, Never>] = [:]
+    private let lock = NSLock()
+    func cached(_ u: String) -> UIImage? { mem.object(forKey: u as NSString) }
+    func load(_ u: String) async -> UIImage? {
+        if let i = cached(u) { return i }
+        lock.lock()
+        if let t = running[u] { lock.unlock(); return await t.value }
+        let t = Task<UIImage?, Never>(priority: .userInitiated) {
+            guard let url = URL(string: u), let (d, r) = try? await URLSession.shared.data(from: url),
+                  (r as? HTTPURLResponse).map({ $0.statusCode < 400 }) ?? true,
+                  let img = UIImage(data: d)?.preparingForDisplay() ?? UIImage(data: d) else { return nil }
+            self.mem.setObject(img, forKey: u as NSString, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4))
+            return img
+        }
+        running[u] = t; lock.unlock()
+        let i = await t.value
+        lock.lock(); running[u] = nil; lock.unlock()
+        return i
+    }
+    /// Vorladen (z. B. erste Reihen der Startseite), ohne zu warten
+    func prefetch(_ urls: [String]) {
+        for u in urls where !u.isEmpty && cached(u) == nil { Task(priority: .utility) { _ = await self.load(u) } }
+    }
+}
+
 struct Img: View {
     let url: String
     var fallback: String = ""
     var mode: ContentMode = .fill
     var align: Alignment = .center
     var onFail: (() -> Void)? = nil
-    @State private var useFallback = false
+    @State private var img: UIImage?
+    @State private var shownFor = ""
 
     var body: some View {
-        let u = (useFallback || url.isEmpty) ? fallback : url
-        AsyncImage(url: URL(string: u), transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
-            switch phase {
-            case .success(let img):
-                // nimmt nur den vorgegebenen Platz ein; bei .fill wird der Ueberstand abgeschnitten (2026-10-20)
-                Color.clear.overlay(alignment: align) { img.resizable().aspectRatio(contentMode: mode) }.clipped().transition(.opacity)
-            case .failure: Color.clear.onAppear { if !useFallback && !fallback.isEmpty { useFallback = true } else { onFail?() } }
-            default: Color.clear
-            }
+        let u = url.isEmpty ? fallback : url
+        let now = img ?? ImgCache.shared.cached(u)
+        Color.clear.overlay(alignment: align) {
+            // nimmt nur den vorgegebenen Platz ein; bei .fill wird der Ueberstand abgeschnitten (2026-10-20)
+            if let now { Image(uiImage: now).resizable().aspectRatio(contentMode: mode).transition(.opacity) }
+        }
+        .clipped()
+        .task(id: u) {
+            if shownFor != u { img = nil; shownFor = u }
+            if ImgCache.shared.cached(u) != nil { return }
+            if let i = await ImgCache.shared.load(u) { withAnimation(.easeOut(duration: 0.25)) { img = i }; return }
+            if !fallback.isEmpty, fallback != u, let i = await ImgCache.shared.load(fallback) { withAnimation(.easeOut(duration: 0.25)) { img = i }; return }
+            onFail?()
         }
     }
 }
@@ -144,13 +179,8 @@ struct LogoOrTitle: View {
             Text(it.title).font(.inter(size, .heavy)).foregroundColor(.white).lineLimit(2).shadow(color: .black.opacity(0.9), radius: 6, y: 1)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align)
         } else {
-            AsyncImage(url: URL(string: it.logo)) { phase in
-                switch phase {
-                case .success(let img): img.resizable().aspectRatio(contentMode: .fit)
-                case .failure: Color.clear.onAppear { failed = true }
-                default: Color.clear
-                }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align)
+            Img(url: it.logo, mode: .fit, align: align, onFail: { failed = true })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

@@ -75,10 +75,14 @@ final class MPVEngine {
         // Netz + Puffer (wie mpv/VLC: eine offene Anfrage, großer Vorrat; im Pausieren lädt mpv weiter)
         let bigRAM = ProcessInfo.processInfo.physicalMemory > UInt64(3) << 30
         opt("cache", "yes")
-        opt("cache-secs", String(Int(RemoteCfg.num("player.mpv.cacheSecs", 600))))
-        opt("demuxer-max-bytes", "\(Int(RemoteCfg.num(bigRAM ? "player.mpv.maxMB" : "player.mpv.maxMBsmall", bigRAM ? 300 : 150)))MiB")
+        opt("cache-secs", String(Int(RemoteCfg.num("player.mpv.cacheSecs", 1800))))
+        // 2026-12-26 Owner: „mindestens 10 Min vorladen, pro Gerät so viel wie geht“ – 300 MB reichten nur ~5 Min.
+        // Jetzt 15 % des Gerätespeichers (8 GB → 1200 MB ≈ 20 Min Full HD), höchstens 1200 MB; per app-config übersteuerbar.
+        let ramMB = Double(ProcessInfo.processInfo.physicalMemory >> 20)
+        let autoMB = max(150, min(1200, ramMB * 0.15))
+        opt("demuxer-max-bytes", "\(Int(RemoteCfg.num(bigRAM ? "player.mpv.maxMB" : "player.mpv.maxMBsmall", autoMB)))MiB")
         opt("demuxer-max-back-bytes", "\(Int(RemoteCfg.num("player.mpv.backMB", 50)))MiB")
-        opt("demuxer-readahead-secs", String(Int(RemoteCfg.num("player.mpv.readaheadS", 30))))
+        opt("demuxer-readahead-secs", String(Int(RemoteCfg.num("player.mpv.readaheadS", 1800))))
         opt("cache-pause-initial", "no")
         opt("cache-pause-wait", String(RemoteCfg.num("player.mpv.pauseWaitS", 1)))
         opt("network-timeout", String(Int(RemoteCfg.num("player.mpv.timeoutS", 15))))
@@ -295,6 +299,11 @@ struct MPVSurface: UIViewRepresentable {
     let engine: MPVEngine
     final class V: UIView {
         var dl: AVSampleBufferDisplayLayer?
+        #if os(iOS)
+        // 2026-12-26 Owner: Bild im Bild beim Schließen der App auch mit dem mpv-Player (wie bisher beim AVPlayer)
+        var pip: AVPictureInPictureController?
+        var pipDelegate: PiPBridge?
+        #endif
         override func layoutSubviews() {
             super.layoutSubviews()
             CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -306,6 +315,7 @@ struct MPVSurface: UIViewRepresentable {
         let v = V(); v.backgroundColor = .black
         v.dl = engine.displayLayer
         v.layer.addSublayer(engine.displayLayer)
+        setupPiP(v)
         return v
     }
     func updateUIView(_ v: V, context: Context) {
@@ -314,6 +324,46 @@ struct MPVSurface: UIViewRepresentable {
             v.dl = engine.displayLayer
             v.layer.addSublayer(engine.displayLayer)
             v.setNeedsLayout()
+            setupPiP(v)
+        }
+        #if os(iOS)
+        v.pip?.invalidatePlaybackState()
+        #endif
+    }
+    private func setupPiP(_ v: V) {
+        #if os(iOS)
+        guard AVPictureInPictureController.isPictureInPictureSupported(), RemoteCfg.bool("player.mpv.pip", true) else { return }
+        let d = PiPBridge(engine: engine)
+        let src = AVPictureInPictureController.ContentSource(sampleBufferDisplayLayer: engine.displayLayer, playbackDelegate: d)
+        let c = AVPictureInPictureController(contentSource: src)
+        c.canStartPictureInPictureAutomaticallyFromInline = true
+        v.pip = c; v.pipDelegate = d
+        #endif
+    }
+}
+
+#if os(iOS)
+/// Steuerung im Bild-im-Bild-Fenster (Play/Pause, ±Sprung) → mpv
+final class PiPBridge: NSObject, AVPictureInPictureSampleBufferPlaybackDelegate {
+    weak var engine: MPVEngine?
+    init(engine: MPVEngine) { self.engine = engine }
+    func pictureInPictureController(_ c: AVPictureInPictureController, setPlaying playing: Bool) {
+        DispatchQueue.main.async { if playing { self.engine?.play() } else { self.engine?.pause() } }
+    }
+    func pictureInPictureControllerTimeRangeForPlayback(_ c: AVPictureInPictureController) -> CMTimeRange {
+        let d = engine?.duration ?? 0, t = engine?.time ?? 0
+        guard d > 0 else { return CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity) }
+        // Zeitbereich relativ zur aktuellen Hostzeit, damit die Leiste im Fenster stimmt
+        let now = CMClockGetTime(CMClockGetHostTimeClock())
+        return CMTimeRange(start: CMTimeSubtract(now, CMTime(seconds: t, preferredTimescale: 600)), duration: CMTime(seconds: d, preferredTimescale: 600))
+    }
+    func pictureInPictureControllerIsPlaybackPaused(_ c: AVPictureInPictureController) -> Bool { engine?.paused ?? true }
+    func pictureInPictureController(_ c: AVPictureInPictureController, didTransitionToRenderSize newRenderSize: CMVideoDimensions) {}
+    func pictureInPictureController(_ c: AVPictureInPictureController, skipByInterval skipInterval: CMTime, completion: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            if let e = self.engine { e.seek(to: max(0, e.time + skipInterval.seconds), exact: false) }
+            completion()
         }
     }
 }
+#endif

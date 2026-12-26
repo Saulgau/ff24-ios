@@ -6,6 +6,8 @@ import SwiftUI
 // Abschaltbar ohne Update: app-config.json "ui.v5": false → v4-Oberfläche.
 
 enum V5 {
+    // Handy-Breite immer hochkant: nach dem Player (quer) lieferte UIScreen kurz die Querbreite → Detail-Poster riesig (Owner 2026-12-26)
+    static var sw: CGFloat { min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) }
     static let bg = Color(hex: 0x090D14)
     static let card = Color(hex: 0x191E25)
     static let chip = Color(hex: 0x191E25)
@@ -100,7 +102,11 @@ struct Poster5: View {
                     }.padding(.bottom, big ? 16 : 8)
                 } else {
                     Img(url: it.poster, fallback: it.card)
-                    if let t = tag5(it) { TagPill5(t: t, big: big).padding(big ? 8 : 5).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+                    // Owner: „Neu“ immer unten mittig – an derselben Stelle wie bei den Postern mit Logo
+                    if let t = tag5(it) {
+                        LinearGradient(stops: [.init(color: .clear, location: 0.75), .init(color: .black.opacity(0.55), location: 1)], startPoint: .top, endPoint: .bottom)
+                        TagPill5(t: t, big: big).padding(.bottom, big ? 16 : 8)
+                    }
                 }
             }
             .frame(width: w, height: h ?? w * 1.5)
@@ -167,22 +173,51 @@ struct WhiteBtn5: View {
 
 struct PhoneRoot5: View {
     @EnvironmentObject var router: Router
+    /// 2026-12-26 Owner: Tab-/Seitenwechsel darf nicht neu laden – Hauptseiten bleiben am Leben (Scrollstand, Bilder),
+    /// werden nur ein-/ausgeblendet. Neu geladen wird nur beim App-Start oder per Runterziehen auf der Startseite.
+    @State private var seen: Set<String> = ["home"]
+    private static let kept = ["home", "filme", "serien", "suche", "wuensche", "mein"]
     var body: some View {
-        Group {
-            switch router.tab {
-            case "suche": Search5()
-            case "mein", "konto": Profile5()
-            case "wuensche": Wishes5()
-            case "kinder": KidsView()
-            case "nachrichten": MessagesView()
-            case "downloads": Downloads5()
-            case "filme": Grid5(kind: "filme")
-            case "serien": Grid5(kind: "serien")
-            case "wuensche-alt": WishesView()
-            default: Home5()
+        let cur = Self.key(router.tab)
+        ZStack {
+            ForEach(Self.kept, id: \.self) { k in
+                if seen.contains(k) {
+                    page(k).opacity(cur == k ? 1 : 0).allowsHitTesting(cur == k).accessibilityHidden(cur != k)
+                }
+            }
+            if !Self.kept.contains(cur) {
+                Group {
+                    switch router.tab {
+                    case "kinder": KidsView()
+                    case "nachrichten": MessagesView()
+                    case "downloads": Downloads5()
+                    case "wuensche-alt": WishesView()
+                    default: EmptyView()
+                    }
+                }.background(V5.bg.ignoresSafeArea())
             }
         }
         .background(V5.bg.ignoresSafeArea())
+        .onAppear { seen.insert(cur) }
+        .onChange(of: router.tab) { t in seen.insert(Self.key(t)) }
+    }
+    private static func key(_ t: String) -> String {
+        switch t {
+        case "suche", "wuensche", "filme", "serien": return t
+        case "mein", "konto": return "mein"
+        case "kinder", "nachrichten", "downloads", "wuensche-alt": return t
+        default: return "home"
+        }
+    }
+    @ViewBuilder private func page(_ k: String) -> some View {
+        switch k {
+        case "suche": Search5()
+        case "mein": Profile5()
+        case "wuensche": Wishes5()
+        case "filme": Grid5(kind: "filme")
+        case "serien": Grid5(kind: "serien")
+        default: Home5()
+        }
     }
 }
 
@@ -223,7 +258,7 @@ struct Home5: View {
     @State private var heroes: [Item] = []
 
     var body: some View {
-        let sw = UIScreen.main.bounds.width
+        let sw = V5.sw
         ZStack(alignment: .top) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -240,6 +275,7 @@ struct Home5: View {
                 .background(GeometryReader { g in Color.clear.preference(key: OffKey.self, value: g.frame(in: .named("home5")).minY) })
             }
             .coordinateSpace(name: "home5")
+            .refreshable { await store.refresh() }   // Owner: Runterziehen auf der Startseite lädt neu
             .onPreferenceChange(OffKey.self) { off = $0 }
             HStack {
                 Text("Für dich").font(.inter(24, .bold)).foregroundColor(.white)
@@ -250,18 +286,28 @@ struct Home5: View {
             .background(Group { if off < -20 { ZStack { Rectangle().fill(.regularMaterial); V5.bg.opacity(0.45) }.ignoresSafeArea(edges: .top) } })
         }
         .background(V5.bg.ignoresSafeArea())
-        .onAppear { if heroes.isEmpty { heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, 6) } }
-        .onChange(of: store.web.all.count) { _ in heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, 6) }
+        .onAppear { if heroes.isEmpty { heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, 6) }; prefetch() }
+        .onChange(of: store.web.all.count) { _ in heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, 6); prefetch() }
+    }
+
+    /// Bilder der ersten Reihen + Weiterschauen schon laden, bevor man hinscrollt (Owner: „alles sofort da“)
+    private func prefetch() {
+        var items: [Item] = heroes
+        items += store.contItems.map { $0.0 }
+        items += Array(store.wlItems.prefix(20))
+        items += Array(store.web.all.filter { $0.soon == 0 }.sorted(by: byAdded).prefix(40))
+        var urls: [String] = []
+        for it in items { urls.append(it.pc.isEmpty ? it.poster : it.pc); urls.append(it.logo); urls.append(it.bc) }
+        ImgCache.shared.prefetch(urls)
     }
 
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip("Serien", "tv.fill") { router.switchTab("serien") }
+                chip("Serien", "tv") { router.switchTab("serien") }
                 chip("Filme", "film.fill") { router.switchTab("filme") }
                 chip("Neu", nil) { router.list("filme", s: "neu") }
-                chip("Bald", nil) { router.list("filme", s: "neu") }
-                chip(kids.on ? "Kinder-Modus beenden" : "Kinder", nil) { router.switchTab("kinder") }
+                chip(kids.on ? "Kinder-Modus beenden" : "Kinder-Modus", nil) { router.switchTab("kinder") }
             }.padding(.horizontal, 16)
         }.padding(.top, 4).padding(.bottom, 20)
     }
@@ -291,11 +337,12 @@ struct Home5: View {
         hrow { ForEach(Array(store.web.films.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(30))) { Poster5(it: $0, w: 122) } }
         Head5(t: "Neue Folgen")
         hrow { ForEach(Array(store.web.series.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(20))) { Land5(it: $0) } }
-        let topS = store.web.top.filter { $0.isSeries }
-        if !topS.isEmpty { Head5(t: "Top 10 Serien heute in Deutschland"); TopRow5(items: Array(topS.prefix(10))) }
+        // Owner: „Top 10“ heißt immer 10 – aus der Tagesliste, Rest mit unseren beliebtesten Titeln auffüllen
+        let topS = top10(series: true, avail)
+        if !topS.isEmpty { Head5(t: "Top 10 Serien heute in Deutschland"); TopRow5(items: topS) }
         Collections5()
-        let topF = store.web.top.filter { !$0.isSeries }
-        if !topF.isEmpty { Head5(t: "Top 10 Filme heute in Deutschland"); TopRow5(items: Array(topF.prefix(10))) }
+        let topF = top10(series: false, avail)
+        if !topF.isEmpty { Head5(t: "Top 10 Filme heute in Deutschland"); TopRow5(items: topF) }
         Head5(t: "Derzeit beliebt")
         hrow { ForEach(Array(avail.filter { $0.votes > 800 }.sorted { $0.rating > $1.rating }.prefix(30))) { Poster5(it: $0, w: 122) } }
         if !dokus.isEmpty { Head5(t: "Dokus"); hrow { ForEach(Array(dokus.sorted(by: byAdded).prefix(30))) { Land5(it: $0) } } }
@@ -305,6 +352,17 @@ struct Home5: View {
             let l = Array(avail.filter { $0.genres.contains(g.key) }.sorted(by: byScore).prefix(30))
             if i % 5 == 2 { hrow { ForEach(l) { Land5(it: $0) } } } else { hrow { ForEach(l) { Poster5(it: $0, w: 122) } } }
         }
+    }
+}
+
+extension Home5 {
+    func top10(series: Bool, _ avail: [Item]) -> [Item] {
+        var out = store.web.top.filter { $0.isSeries == series && $0.soon == 0 }
+        if out.count > 10 { out = Array(out.prefix(10)) }
+        let have = Set(out.map(\.key))
+        let fill = avail.filter { $0.isSeries == series && !have.contains($0.key) }.sorted { Double(min($0.votes, 5000)) / 500 + $0.rating > Double(min($1.votes, 5000)) / 500 + $1.rating }
+        out += fill.prefix(max(0, 10 - out.count))
+        return out
     }
 }
 
@@ -358,8 +416,7 @@ struct ContRow5: View {
                     Button { router.playItem(it) } label: {
                         ZStack(alignment: .trailing) {
                             V5.card
-                            Img(url: it.card.isEmpty ? it.hero : it.card, fallback: it.poster)
-                            LogoOrTitle(it: it, size: 15, align: .leading).frame(width: 110, height: 46).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10)
+                            LandArt5(it: it, tag: nil)
                             Image(systemName: "play.fill").font(.system(size: 16)).foregroundColor(.black).frame(width: 38, height: 38).background(Circle().fill(Color.white)).padding(.trailing, 12)
                         }.frame(width: 253, height: 142).clipShape(RoundedRectangle(cornerRadius: 6))
                     }.buttonStyle(Shrink5())
@@ -389,6 +446,29 @@ func left5(_ it: Item, _ p: WatchProgress) -> String {
     return t
 }
 
+/// Querkarte (Owner 2026-12-26): textloses Querbild (bc) + Logo immer unten links, „Neu“ direkt darunter.
+/// Ohne bc das normale Querbild OHNE zusätzliches Logo (Titel ist dort schon im Bild) – nie doppelt.
+struct LandArt5: View {
+    let it: Item
+    var tag: String?
+    var badge: AnyView? = nil   // eigenes Abzeichen (Wünsche: NEU/ERFÜLLT …) an der Stelle von „Neu“
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if !it.bc.isEmpty {
+                Img(url: it.bc, fallback: it.card.isEmpty ? it.hero : it.card)
+                LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.6)], startPoint: .bottomLeading, endPoint: .topTrailing)
+                VStack(alignment: .leading, spacing: 5) {
+                    LogoOrTitle(it: it, size: 15, align: .bottomLeading).frame(width: 110, height: 40)
+                    if let badge { badge } else if let tag { TagPill5(t: tag) }
+                }.padding(.leading, 12).padding(.bottom, 10)
+            } else {
+                Img(url: it.card.isEmpty ? it.hero : it.card, fallback: it.poster)
+                Group { if let badge { badge } else if let tag { TagPill5(t: tag) } }.padding(.leading, 12).padding(.bottom, 10)
+            }
+        }
+    }
+}
+
 struct Land5: View {
     let it: Item
     @EnvironmentObject var router: Router
@@ -397,9 +477,7 @@ struct Land5: View {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .bottomLeading) {
                     V5.card
-                    Img(url: it.card.isEmpty ? it.hero : it.card, fallback: it.poster)
-                    LogoOrTitle(it: it, size: 15, align: .bottomLeading).frame(width: 110, height: 40).padding(10)
-                    if let t = tag5(it) { TagPill5(t: t).padding(6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+                    LandArt5(it: it, tag: tag5(it))
                 }.frame(width: 253, height: 142).clipShape(RoundedRectangle(cornerRadius: 6))
                 Text(it.title).font(.inter(14, .bold)).foregroundColor(.white).lineLimit(1).padding(.top, 7)
                 MetaLine5(it: it).padding(.top, 3)
@@ -491,7 +569,7 @@ struct Grid5: View {
             default: return list.filter { $0.genres.contains(cur) }.sorted(by: byScore)
             }
         }()
-        let w = (UIScreen.main.bounds.width - 44 - 20) / 3
+        let w = (V5.sw - 44 - 20) / 3
         ZStack(alignment: .top) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

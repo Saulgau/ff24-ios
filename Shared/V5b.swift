@@ -26,7 +26,7 @@ struct Detail5: View {
         let lp = store.last(it)
         let started = it.soon == 0 && lp != nil && (it.isSeries || (lp!.pct > 0 && lp!.pct < 95)) && lp!.pos > 10
         let sel = tab.isEmpty ? tabs[0] : tab
-        let sw = UIScreen.main.bounds.width
+        let sw = V5.sw
         return ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
             ScrollView {
@@ -277,7 +277,7 @@ struct Search5: View {
                         hrow { ForEach(Array(store.web.all.filter { $0.soon == 0 }.sorted(by: byAdded).prefix(20))) { Poster5(it: $0, w: 188) } }
                     }
                 } else {
-                    let w = (UIScreen.main.bounds.width - 30) / 2
+                    let w = (V5.sw - 30) / 2
                     if res.isEmpty { Text("Keine Treffer für „\(q)“").font(.inter(16, .medium)).foregroundColor(V5.text2).padding(12) }
                     LazyVGrid(columns: [GridItem(.fixed(w), spacing: 10), GridItem(.fixed(w))], spacing: 18) {
                         ForEach(res) { it in SearchCell5(it: it, w: w) }
@@ -312,15 +312,15 @@ struct Wishes5: View {
     @State private var res: [J]? = nil
     @State private var mine: [J] = []
     var body: some View {
-        let fresh = store.web.all.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded)
-        let soon = store.web.all.filter { $0.soon == 1 && !$0.doku }.sorted(by: byAdded)
-        let now = Array(fresh.prefix(6)) + Array(soon.prefix(12)) + Array(fresh.dropFirst(6).prefix(6))
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack {
                     LinearGradient(colors: [Color(hex: 0x1A1033), V5.bg], startPoint: .top, endPoint: .bottom)
-                    RadialGradient(colors: [Color(hex: 0x7C3AED, alpha: 0.6), .clear], center: UnitPoint(x: 0.12, y: 0.28), startRadius: 0, endRadius: 240)
-                    RadialGradient(colors: [Color(hex: 0xA855F7, alpha: 0.4), .clear], center: UnitPoint(x: 0.85, y: 0.15), startRadius: 0, endRadius: 200)
+                    // Owner: Lila soll weich in den Hintergrund auslaufen, keine Kante unten
+                    ZStack {
+                        RadialGradient(colors: [Color(hex: 0x7C3AED, alpha: 0.6), .clear], center: UnitPoint(x: 0.12, y: 0.28), startRadius: 0, endRadius: 240)
+                        RadialGradient(colors: [Color(hex: 0xA855F7, alpha: 0.4), .clear], center: UnitPoint(x: 0.85, y: 0.15), startRadius: 0, endRadius: 200)
+                    }.mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.35), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                     HStack(spacing: 12) {
                         Image(systemName: "bolt.fill").font(.system(size: 30)).foregroundColor(Color(hex: 0x151A24)).frame(width: 62, height: 62).background(Circle().fill(Color.white))
                         Text("wünsche").font(.inter(52, .bold)).foregroundColor(.white)
@@ -341,7 +341,7 @@ struct Wishes5: View {
                         .font(.inter(16)).foregroundColor(.white).onChange(of: q) { _ in Task { try? await Task.sleep(nanoseconds: 350_000_000); await search() } }
                 }.padding(.horizontal, 12).frame(height: 44).background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x232A33))).padding(.horizontal, 22).padding(.top, 14)
                 if let r = res {
-                    let w = (UIScreen.main.bounds.width - 44 - 20) / 3
+                    let w = (V5.sw - 44 - 20) / 3
                     if r.isEmpty { Text("Keine Treffer gefunden.").font(.inter(15)).foregroundColor(V5.text2).padding(.horizontal, 22).padding(.top, 16) }
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 10), count: 3), spacing: 14) {
                         ForEach(Array(r.prefix(18).enumerated()), id: \.offset) { _, o in
@@ -355,20 +355,11 @@ struct Wishes5: View {
                         }
                     }.padding(.horizontal, 22).padding(.top, 16)
                 }
-                if !now.isEmpty {
-                    Head5(t: "FilmFrei24: Neu und demnächst")
-                    hrow { ForEach(now) { it in liveCard(img: it.card.isEmpty ? it.hero : it.card, fb: it.poster, badge: it.soon == 1 ? "Demnächst" : "NEU", red: it.soon == 0, line: it.soon == 1 ? "Kommt in Kürze" : "Neu verfügbar", title: it.title, it: it, year: it.year) { router.open(it) } } }
-                }
+                // Owner 2026-12-26: Wünsche zeigen NUR Eingabe + eigene Wünsche mit Status (keine Werbe-Reihe, keine Logo-Karten)
                 if !mine.isEmpty {
                     Head5(t: "Meine Wünsche")
-                    hrow {
-                        ForEach(Array(mine.prefix(30).enumerated()), id: \.offset) { _, o in
-                            let st = o.s("status")
-                            let p = o.s("poster").hasPrefix("/") ? "https://image.tmdb.org/t/p/w780" + o.s("poster") : o.s("poster")
-                            let hit = store.web.all.first { $0.title.caseInsensitiveCompare(o.s("title")) == .orderedSame }
-                            liveCard(img: hit.map { $0.card.isEmpty ? $0.hero : $0.card } ?? p, fb: hit?.poster ?? p, badge: st == "fulfilled" ? "ERFÜLLT" : st == "in_progress" ? "In Arbeit" : st == "unavailable" ? "Nicht möglich" : "Wartet", red: st == "fulfilled",
-                                     line: "Gewünscht am " + o.s("created").prefix(10).split(separator: "-").reversed().joined(separator: "."), title: o.s("title"), it: hit, year: o.s("year")) {}
-                        }
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(mine.prefix(60).enumerated()), id: \.offset) { _, o in wishRow(o) }
                     }
                 }
                 Color.clear.frame(height: 110)
@@ -390,28 +381,33 @@ struct Wishes5: View {
         default: res = (await load("tv")).filter { ($0.i("doku") ?? 0) != 1 }
         }
     }
-    private func liveCard(img: String, fb: String, badge: String, red: Bool, line: String, title: String, it: Item?, year: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) {
-            VStack(alignment: .leading, spacing: 0) {
-                ZStack(alignment: .bottomLeading) {
-                    V5.card
-                    Img(url: img, fallback: fb)
-                    if img.isEmpty && fb.isEmpty { Text(title).font(.inter(16, .bold)).foregroundColor(.white).multilineTextAlignment(.center).lineLimit(3).padding(.horizontal, 16).frame(maxWidth: .infinity, maxHeight: .infinity) }
-                    if let it, !it.logo.isEmpty {
-                        LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.55)], startPoint: .leading, endPoint: .trailing)
-                        LogoOrTitle(it: it, size: 15, align: .leading).frame(width: 120, height: 52).frame(maxHeight: .infinity, alignment: .center).padding(.leading, 12).padding(.bottom, 18)
-                    }
-                    HStack(spacing: 4) {
-                        if red { Image(systemName: "bolt.fill").font(.system(size: 10)) }
-                        Text(badge).font(.inter(12, .semibold))
-                    }.foregroundColor(.white).padding(.horizontal, 7).padding(.vertical, 3).background(RoundedRectangle(cornerRadius: 4).fill(red ? V5.red : V5.accent2)).padding(.leading, 8).padding(.bottom, 10)
-                }.frame(width: 254, height: 142).clipShape(RoundedRectangle(cornerRadius: 6))
-                Text(line).font(.inter(13)).foregroundColor(.white).lineLimit(1).padding(.top, 8)
-                Text(title).font(.inter(16, .bold)).foregroundColor(.white).lineLimit(1).padding(.top, 3)
-                HStack(spacing: 8) { if let it, !it.fsk.isEmpty { Badge5(t: it.fsk, size: 13) }; Text(year).font(.inter(14)).foregroundColor(V5.text2) }.padding(.top, 6)
-            }.frame(width: 254)
-        }.buttonStyle(Shrink5())
+    private func wishRow(_ o: J) -> some View {
+        let st = o.s("status")
+        let p = o.s("poster").hasPrefix("/") ? "https://image.tmdb.org/t/p/w342" + o.s("poster") : o.s("poster")
+        let hit = store.web.all.first { $0.title.caseInsensitiveCompare(o.s("title")) == .orderedSame }
+        let (label, color): (String, Color) = {
+            switch st {
+            case "fulfilled": return ("Erfüllt", Color(hex: 0x22C55E))
+            case "in_progress": return ("In Bearbeitung", V5.accent)
+            case "unavailable": return ("Nicht erfüllbar", V5.red)
+            default: return ("Offen", Color(hex: 0x8E8E93))
+            }
+        }()
+        let date = o.s("created").prefix(10).split(separator: "-").reversed().joined(separator: ".")
+        return Button { if st == "fulfilled", let hit { router.open(hit) } } label: {
+            HStack(spacing: 14) {
+                ZStack { V5.card; Img(url: hit?.poster ?? p, fallback: p) }.frame(width: 56, height: 84).clipShape(RoundedRectangle(cornerRadius: 4))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(o.s("title")).font(.inter(16, .bold)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
+                    Text([o.s("year"), date.isEmpty ? "" : "gewünscht am \(date)"].filter { !$0.isEmpty }.joined(separator: " · ")).font(.inter(13)).foregroundColor(V5.text2).lineLimit(1)
+                    Text(label).font(.inter(12, .semibold)).foregroundColor(.white).padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(color)).padding(.top, 2)
+                }
+                Spacer(minLength: 0)
+                if st == "fulfilled" && hit != nil { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(V5.text2) }
+            }.padding(.horizontal, 22).padding(.vertical, 8).contentShape(Rectangle())
+        }.buttonStyle(PressStyle())
     }
+
 }
 
 // MARK: - Profil (IMG_0719, 0736) + Meine Liste (IMG_0720)
@@ -498,7 +494,7 @@ struct MyList5: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     var body: some View {
-        let w = (UIScreen.main.bounds.width - 44 - 20) / 3
+        let w = (V5.sw - 44 - 20) / 3
         ZStack(alignment: .top) {
             ScrollView {
                 Color.clear.frame(height: 64)
@@ -715,7 +711,7 @@ struct Login5: View {
 
     private var welcome: some View {
         let posters = Array(store.web.all.filter { !$0.pc.isEmpty && !$0.logo.isEmpty && !$0.doku }.sorted(by: byScore).prefix(12))
-        let w = (UIScreen.main.bounds.width - 12 - 18) / 4
+        let w = (V5.sw - 12 - 18) / 4
         return ZStack(alignment: .bottom) {
             V5.bg.ignoresSafeArea()
             VStack(spacing: 6) {

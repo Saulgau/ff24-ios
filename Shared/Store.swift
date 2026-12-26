@@ -16,6 +16,23 @@ final class Store: ObservableObject {
     @AppStorage("subs") var subtitlesDefault = true
 
     private var seasonCache: [String: [WebSeason]] = [:]
+    private var lastCore = Data(), lastExtra = Data()
+    private var liveTask: Task<Void, Never>?
+
+    /// 2026-12-26 Owner: Live-Änderungen ohne Neustart – solange die App offen ist, alle 2 Min (app-config live.catalogS)
+    /// Katalog + Profil abgleichen; übernommen wird nur, wenn sich wirklich etwas geändert hat.
+    func startLive() {
+        liveTask?.cancel()
+        liveTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(max(30, RemoteCfg.num("live.catalogS", 120)) * 1_000_000_000))
+                if Task.isCancelled { break }
+                RemoteCfg.refresh()
+                await self?.refresh()
+            }
+        }
+    }
+    func stopLive() { liveTask?.cancel(); liveTask = nil }
     private let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
 
     private init() {
@@ -27,16 +44,28 @@ final class Store: ObservableObject {
             let ex = (try? Data(contentsOf: cacheDir.appendingPathComponent("web_extra.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? J }
             web = WebCatalog(core: c, extra: ex)
         }
+        // 2026-12-26 Owner: angemeldet soll beim Start NIE kurz die Anmeldeseite kommen → letztes Profil sofort anzeigen
+        if let d = try? Data(contentsOf: cacheDir.appendingPathComponent("me.json")),
+           let o = try? JSONSerialization.jsonObject(with: d) as? J, o["user"] is J {
+            user = User(o.o("user"))
+            watchlist = (o["watchlist"] as? [Any])?.compactMap { $0 as? String } ?? []
+            progress = WatchProgress.parse(o["progress"])
+        }
         Task { await refresh() }
     }
 
     func refresh() async {
         guard !loading else { return }
         loading = true; defer { loading = false }
+        // Profil parallel zum Katalog holen (vorher erst danach → Anmeldung/Weiterschauen kamen spät)
+        async let meReq: () = refreshMe()
         async let coreReq = try? API.http.data(from: API.url("/beta/api.php?q=catalog&part=core"))
         async let extraReq = try? API.http.data(from: API.url("/beta/api.php?q=catalog&part=extra"))
         let (core, extra) = await (coreReq, extraReq)
+        // unverändert → nichts anfassen (Live-Abgleich soll nie sichtbar neu laden)
+        if let d = core?.0, d == lastCore, (extra?.0 ?? Data()) == lastExtra, !web.isEmpty { error = nil; await meReq; return }
         if let d = core?.0, let c = try? JSONSerialization.jsonObject(with: d) as? J {
+            lastCore = d; lastExtra = extra?.0 ?? Data()
             let ex = extra.flatMap { try? JSONSerialization.jsonObject(with: $0.0) as? J }
             web = WebCatalog(core: c, extra: ex)
             seasonCache.removeAll()
@@ -46,7 +75,7 @@ final class Store: ObservableObject {
         } else if web.isEmpty {
             error = "Keine Verbindung zu FilmFrei24."
         }
-        await refreshMe()
+        await meReq
     }
 
     /// 2026-12-23: Kinder-Modus an/aus → Katalog aus Plattencache neu filtern, dann frisch laden + eigenes Profil
@@ -67,6 +96,8 @@ final class Store: ObservableObject {
 
     func apply(me o: J) {
         user = User(o.o("user"))
+        let f = cacheDir.appendingPathComponent("me.json")
+        if o["user"] is J, let d = try? JSONSerialization.data(withJSONObject: o) { try? d.write(to: f) } else { try? FileManager.default.removeItem(at: f) }
         watchlist = (o["watchlist"] as? [Any])?.compactMap { $0 as? String } ?? []
         progress = WatchProgress.parse(o["progress"])
         Task { await refreshUnread() }
@@ -92,6 +123,7 @@ final class Store: ObservableObject {
     func logout() async {
         _ = try? await API.post("/api/app.php?action=logout", [:])
         CookieKeeper.clear()
+        try? FileManager.default.removeItem(at: cacheDir.appendingPathComponent("me.json"))
         user = nil; watchlist = []; progress = [:]; unread = 0
     }
 

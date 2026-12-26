@@ -149,7 +149,11 @@ struct FF24App: App {
             .environmentObject(store)
             .environmentObject(router)
             .preferredColorScheme(.dark)
-            .onChange(of: phase) { p in if p == .active { Task { await store.refreshMe() } } }
+            .onChange(of: phase) { p in
+                if p == .active { Task { await store.refresh() }; store.startLive() }   // zurück in der App: sofort abgleichen
+                else if p == .background { store.stopLive() }
+            }
+            .onAppear { store.startLive() }
             .task { await DebugScreen.apply(store: store, router: router) }
             #if !FF24NEU
             .modifier(UpdateCheck())
@@ -205,7 +209,9 @@ struct Root: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @ObservedObject private var kids = Kids.shared
+    // Startseite „Einloggen / Ohne Konto weiter“ nur beim allerersten Start ohne gespeicherte Anmeldung (Owner: nie kurz aufblitzen)
     @State private var welcome = !UserDefaults.standard.bool(forKey: "v5_welcome_seen")
+        && !((UserDefaults.standard.array(forKey: "ff24_cookies") as? [[String: Any]]) ?? []).contains { ($0["Name"] as? String) == "ff24_remember" }
 
     var body: some View {
         #if os(tvOS) && FF24NEU
