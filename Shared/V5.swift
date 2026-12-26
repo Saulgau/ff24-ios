@@ -381,7 +381,7 @@ struct Home5: View {
         Head5(t: "Neu hinzugefügt")
         hrow { ForEach(Array(store.web.films.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(30))) { Poster5(it: $0, w: 122) } }
         Head5(t: "Neue Folgen")
-        hrow { ForEach(Array(store.web.series.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(20))) { Land5(it: $0) } }
+        hrow { ForEach(Array(store.web.series.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(20))) { Poster5(it: $0, w: 122) } }
         // Owner: „Top 10“ heißt immer 10 – aus der Tagesliste, Rest mit unseren beliebtesten Titeln auffüllen
         let topS = top10(series: true, avail)
         if !topS.isEmpty { Head5(t: "Top 10 Serien heute in Deutschland"); TopRow5(items: topS) }
@@ -390,14 +390,15 @@ struct Home5: View {
         if !topF.isEmpty { Head5(t: "Top 10 Filme heute in Deutschland"); TopRow5(items: topF) }
         Head5(t: "Derzeit beliebt")
         hrow { ForEach(taste.mix(avail.filter { $0.votes > 800 }, "pop")) { Poster5(it: $0, w: 122) } }
-        if !dokus.isEmpty { Head5(t: "Dokus"); hrow { ForEach(Array(dokus.sorted(by: byAdded).prefix(30))) { Land5(it: $0) } } }
+        if !dokus.isEmpty { Head5(t: "Dokus"); hrow { ForEach(Array(dokus.sorted(by: byAdded).prefix(30))) { Poster5(it: $0, w: 122) } } }
         // Genre-Reihen: Reihenfolge nach Geschmack (+ Tageszufall), Inhalt persönlich gemischt statt immer gleich sortiert
         let counts = Dictionary(grouping: avail.flatMap(\.genres), by: { $0 }).mapValues(\.count).filter { $0.value >= 8 && !$0.key.hasPrefix("Dokument") }
             .sorted { taste.genreWeight($0.key) * 2 + taste.jitter($0.key, "g") > taste.genreWeight($1.key) * 2 + taste.jitter($1.key, "g") }.prefix(12)
         ForEach(Array(counts.enumerated()), id: \.element.key) { i, g in
             Head5(t: g.key)
             let l = taste.mix(avail.filter { $0.genres.contains(g.key) }, "g:" + g.key)
-            if i % 5 == 2 { hrow { ForEach(l) { Land5(it: $0) } } } else { hrow { ForEach(l) { Poster5(it: $0, w: 122) } } }
+            // Owner 2026-12-26: überall Hochformat-Poster, Querbild nur bei Weiterschauen
+            hrow { ForEach(l) { Poster5(it: $0, w: 122) } }
         }
     }
 }
