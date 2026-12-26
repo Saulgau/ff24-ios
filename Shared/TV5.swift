@@ -178,6 +178,34 @@ struct Poster5TV: View {
     }
 }
 
+/// Disney+ auf dem Fernseher: Hochformat-Poster; bleibt man 3 s darauf, wird die Karte breit (Querbild, Logo unten
+/// links, Jahr/Genre) und der Trailer läuft darin. Höhe bleibt gleich, die Reihe schiebt sich weich zur Seite.
+struct Expand5TV: View {
+    let it: Item
+    let wide: Bool
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let h = TV5.ph
+        ZStack(alignment: .bottomLeading) {
+            if wide {
+                TV5.card
+                Img(url: it.bc.isEmpty ? (it.hero.isEmpty ? it.card : it.hero) : it.bc, fallback: it.card)
+                Trailer4(url: it.isSeries ? nil : store.web.trailers[it.id], active: true, delay: 0.5)
+                LinearGradient(stops: [.init(color: .clear, location: 0.4), .init(color: .black.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 8) {
+                    LogoOrTitle(it: it, size: 30 / FF.scale, align: .bottomLeading).frame(width: h * 16 / 9 * 0.48, height: h * 0.26, alignment: .bottomLeading)
+                    Text([it.year, it.genres.first ?? "", it.isSeries ? seasonsText(it.seasons) : mfmt(it.min)].filter { !$0.isEmpty }.joined(separator: "  •  "))
+                        .font(.tv(19, .semibold)).foregroundColor(.white.opacity(0.85)).lineLimit(1)
+                }.padding(.leading, 22).padding(.bottom, 20)
+                .transition(.opacity)
+            } else {
+                Poster5TV(it: it, w: TV5.pw).transition(.opacity)
+            }
+        }
+        .frame(width: wide ? h * 16 / 9 : TV5.pw, height: h)
+    }
+}
+
 /// Weiterschauen: Querformat mit Logo unten links + Fortschritt
 struct Cont5TV: View {
     let it: Item
@@ -204,6 +232,9 @@ struct Cont5TV: View {
 struct Backdrop5TV: View {
     let it: Item?
     var dim = false
+    /// Disney+: Titelbild oben spielt den Trailer automatisch (nach 3 s, nur solange es fokussiert ist)
+    var trailer: String? = nil
+    var playing = false
     var body: some View {
         GeometryReader { g in
             let w = g.size.width * 0.82
@@ -218,6 +249,12 @@ struct Backdrop5TV: View {
                                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                         )
                         .id(it.key).transition(.opacity)
+                    Trailer4(url: trailer, active: playing && !dim)
+                        .frame(width: w, height: h).clipped()
+                        .mask(
+                            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.35)], startPoint: .leading, endPoint: .trailing)
+                                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                        )
                 }
                 LinearGradient(stops: [.init(color: TV5.bg.opacity(0.9), location: 0), .init(color: TV5.bg.opacity(0.35), location: 0.45), .init(color: .clear, location: 0.7)],
                                startPoint: .leading, endPoint: .trailing)
@@ -363,6 +400,8 @@ struct Home5TV: View {
     @State private var bgItem: Item?
     @State private var activeRow: String?
     @State private var last: String?
+    @State private var wide: String?          // Disney+: Karte nach 3 s Stehenbleiben breit (Querbild + Logo + Trailer)
+    @State private var wideTask: Task<Void, Never>?
 
     private var list: [Item] {
         let base = kind == "filme" ? store.web.films : kind == "serien" ? store.web.series : store.web.all
@@ -373,7 +412,8 @@ struct Home5TV: View {
         let hero = heroes.isEmpty ? nil : heroes[min(heroIdx, heroes.count - 1)]
         let rows = rows5()
         ZStack(alignment: .topLeading) {
-            Backdrop5TV(it: activeRow == nil ? hero : (bgItem ?? hero), dim: activeRow != nil).ignoresSafeArea()
+            Backdrop5TV(it: activeRow == nil ? hero : (bgItem ?? hero), dim: activeRow != nil,
+                        trailer: hero.flatMap { $0.isSeries ? nil : store.web.trailers[$0.id] }, playing: focus?.hasPrefix("hero.") ?? false).ignoresSafeArea()
             ScrollViewReader { sp in
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 34) {
@@ -390,13 +430,16 @@ struct Home5TV: View {
                 .onChange(of: focus) { f in
                     guard let f else { return }
                     last = f
+                    if wide != nil && wide != f { withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { wide = nil } }
                     if f.hasPrefix("hero.") {
+                        wideTask?.cancel()
                         if activeRow != nil { activeRow = nil; withAnimation(.easeInOut(duration: 0.35)) { sp.scrollTo("hero", anchor: .top) } }
                         return
                     }
                     let p = f.components(separatedBy: "|")
                     guard p.count == 2 else { return }
                     bgItem = store.web.by[p[1]]
+                    armWide(f, row: p[0])
                     if activeRow != p[0] {
                         activeRow = p[0]
                         withAnimation(.easeInOut(duration: 0.35)) { sp.scrollTo(p[0], anchor: UnitPoint(x: 0, y: 0.32)) }
@@ -408,6 +451,16 @@ struct Home5TV: View {
         .onAppear { pickHeroes(); if !railOpen { focusStart() } }
         .onChange(of: store.web.all.count) { _ in pickHeroes(); if focus == nil && !railOpen { focusStart() } }
         .onChange(of: ret) { _ in focus = last ?? startFocus }
+    }
+
+    private func armWide(_ f: String, row: String) {
+        wideTask?.cancel()
+        guard row != "cont" else { return }
+        wideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled, focus == f else { return }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) { wide = f }
+        }
     }
 
     private var startFocus: String? {
@@ -483,12 +536,12 @@ struct Home5TV: View {
                     .overlay(Text("\(i + 1)").font(.system(size: 170, weight: .black, design: .rounded)).foregroundStyle(
                         LinearGradient(colors: [TV5.accent, TV5.accent2.opacity(0.6)], startPoint: .top, endPoint: .bottom)).opacity(0.9))
                     .offset(y: 26).zIndex(0)
-                Button { router.open(it) } label: { Poster5TV(it: it) }
+                Button { router.open(it) } label: { Expand5TV(it: it, wide: wide == fk) }
                     .buttonStyle(Lift5()).focused($focus, equals: fk).zIndex(1)
                     .contextMenu { Menu4Items(it: it) }
             }
         default:
-            Button { router.open(it) } label: { Poster5TV(it: it) }
+            Button { router.open(it) } label: { Expand5TV(it: it, wide: wide == fk) }
                 .buttonStyle(Lift5()).focused($focus, equals: fk)
                 .contextMenu { Menu4Items(it: it) }
         }
