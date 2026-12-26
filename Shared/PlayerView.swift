@@ -19,6 +19,7 @@ struct PlayerView: View {
     @StateObject private var m = PlayerModel()
     @Environment(\.dismiss) var dismiss
     @State private var report = false
+    @State private var fading = false
 
     var body: some View {
         ZStack {
@@ -73,7 +74,9 @@ struct PlayerView: View {
         #endif
         .task { m.onClose = { close() }; m.onReportFromRemote = { report = true }; await m.start(req) }
         .onAppear { Orientation.landscape(true); StatusBar.hidden(true) }
-        .onDisappear { m.stop(); Orientation.landscape(false); StatusBar.hidden(false) }
+        .onDisappear { m.stop(); Orientation.landscape(false, animated: false); StatusBar.hidden(false) }
+        // Schließen: erst Bild sanft schwarz, dann (unsichtbar) zurück hochkant – siehe Router.closePlayer
+        .overlay(Color.black.ignoresSafeArea().opacity(fading ? 1 : 0).allowsHitTesting(fading))
         .sheet(isPresented: $report) {
             ReportSheet(title: (m.info?.title ?? "") + ((m.info?.sub).map { " – \($0)" } ?? ""), url: reportURL, pos: m.currentSeconds)
         }
@@ -84,17 +87,36 @@ struct PlayerView: View {
         return i.type == "s" ? "\(BASE)/player/?type=series&s=\(i.id)&season=\(i.season ?? 1)&ep=\(i.ep ?? 1)" : "\(BASE)/player/?s=\(i.id)"
     }
 
-    func close() { m.stop(); if let r = Router.current { r.closePlayer() } else { dismiss() } }
+    func close() {
+        guard !fading else { return }
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            withAnimation(.easeIn(duration: 0.2)) { fading = true }
+            m.pauseNow()
+            mainAfter(0.2) { m.stop(); if let r = Router.current { r.closePlayer() } else { dismiss() } }
+            return
+        }
+        #endif
+        m.stop(); if let r = Router.current { r.closePlayer() } else { dismiss() }
+    }
 }
 
 /// iPhone: Player quer wie Netflix/Prime, beim Schließen zurück hochkant.
 enum Orientation {
-    static func landscape(_ on: Bool) {
+    /// `animated: false` (2026-12-26 Owner „Scheiß Drehanimation beim Schließen“): Drehen ohne UIKit-Drehanimation,
+    /// passiert ohnehin hinter der Schwarzblende.
+    static func landscape(_ on: Bool, animated: Bool = true) {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .phone,
-              let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else { return }
+              let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
+                ?? UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
         // 2026-10-22: requestGeometryUpdate allein drehte oft nicht (iPhone blieb hochkant) → Ausrichtung über AppDelegate sperren
-        AppDelegate.orientationLock = on ? .landscape : .allButUpsideDown
+        // 2026-12-26 Owner: außerhalb des Players immer hochkant (nicht .allButUpsideDown – App blieb sonst quer hängen)
+        AppDelegate.orientationLock = on ? .landscape : .portrait
+        if !animated {
+            UIView.setAnimationsEnabled(false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { UIView.setAnimationsEnabled(true) }
+        }
         for w in scene.windows {
             var vc = w.rootViewController
             while let c = vc {
@@ -892,7 +914,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // gespeicherten Fortschritt nutzen, wenn nichts übergeben wurde
         var pos = start
         if pos < 0 { pos = Store.shared.progress[i.progressSlug].flatMap { $0.pct < 95 ? $0.pos : nil } ?? 0 }
-        play(url: i.src, title: i.mediaTitle, poster: i.poster, start: pos)
+        play(url: i.src, title: i.mediaTitle, poster: i.art.isEmpty ? i.poster : i.art, start: pos)
         if hasCc { Task { await loadVTT(i.vtt) } }
     }
 
@@ -904,6 +926,7 @@ final class PlayerModel: NSObject, ObservableObject {
         preloader?.close(); preloader = nil
         mpvTimer?.invalidate(); mpvTimer = nil
         mpv?.close(); mpv = nil
+        setNowPlaying(title: title, poster: poster)
         if useMPV(u), let e = MPVEngine(url: u, start: start > 5 ? start : 0, userAgent: Self.mpvAgent) {
             startMPV(e, url: url, title: title, poster: poster, start: start)
             return
@@ -925,18 +948,6 @@ final class PlayerModel: NSObject, ObservableObject {
         #endif
         // 2026-12-07 Owner: „puffern wie YouTube“ – 2 Min Vorrat statt 30 s, per app-config.json (player.buffer.iosForwardS) änderbar
         if preloader == nil { item.preferredForwardBufferDuration = RemoteCfg.num("player.buffer.iosForwardS", 120) }
-        // Kontrollzentrum/Sperrbildschirm: nur Titel + Poster, nie FilmFrei24
-        var np: [String: Any] = [MPMediaItemPropertyTitle: title]
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = np
-        if !poster.isEmpty, let pu = URL(string: poster) {
-            Task {
-                if let r = try? await URLSession.shared.data(from: pu), let img = UIImage(data: r.0) {
-                    np[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
-                    nowPlayingBase = np; updateNowPlaying()
-                }
-            }
-        }
-        nowPlayingBase = np
         if let p = player { p.replaceCurrentItem(with: item) } else { player = AVPlayer(playerItem: item) }
         guard let p = player else { return }
         statusObs = item.observe(\.status) { [weak self] it, _ in
@@ -971,6 +982,24 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     private var nowPlayingBase: [String: Any] = [:]
+    private var nowPlayingToken = UUID()
+    private var npDur: Double = 0
+    /// Kontrollzentrum/Sperrbildschirm: nur Titel + Poster (mit Logo, beta/art.php), nie FilmFrei24.
+    /// 2026-12-26 Owner: war mit mpv leer (nur der AVPlayer-Weg setzte es) → jetzt für beide Wege.
+    private func setNowPlaying(title: String, poster: String) {
+        let tok = UUID(); nowPlayingToken = tok
+        var np: [String: Any] = [MPMediaItemPropertyTitle: title]
+        if let i = info, i.season != nil { np[MPMediaItemPropertyArtist] = i.sub }
+        nowPlayingBase = np; updateNowPlaying()
+        guard !poster.isEmpty, let pu = URL(string: poster) else { return }
+        let base = np
+        Task { @MainActor in
+            guard let r = try? await URLSession.shared.data(from: pu), let img = UIImage(data: r.0), self.nowPlayingToken == tok else { return }
+            var d = base
+            d[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+            self.nowPlayingBase = d; self.updateNowPlaying()
+        }
+    }
     private func updateNowPlaying() {
         var d = nowPlayingBase
         d[MPMediaItemPropertyPlaybackDuration] = dur
@@ -1004,6 +1033,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if s == .waitingToPlayAtSpecifiedRate { loading = true } else if s == .playing { loading = false }
         if s == .waitingToPlayAtSpecifiedRate, preloader != nil { kick() } else { kickTask?.cancel() }
         playingChanged(was)
+        if was != playing || abs(npDur - dur) > 1 { npDur = dur; updateNowPlaying() }
     }
 
     private func playingChanged(_ was: Bool) {

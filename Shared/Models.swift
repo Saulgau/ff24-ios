@@ -133,6 +133,8 @@ struct User {
 struct PlayInfo {
     let type: String, id, title, sub, src, vtt, poster, progressSlug: String
     let desc, logo: String
+    /// 2026-12-26: fertiges Poster mit Logo (beta/art.php) für Kontrollzentrum/Sperrbildschirm
+    let art: String
     /// Altersfreigabe (beta/api.php q=play fsk): „16“ + Hinweise auf Deutsch
     let fskR, fskD: String
     let season, ep: Int?
@@ -144,7 +146,7 @@ struct PlayInfo {
     init?(_ o: J) {
         guard o.b("ok"), !o.s("src").isEmpty else { return nil }
         type = o.s("type"); id = o.s("id"); title = o.s("title"); sub = o.s("sub"); src = o.s("src"); vtt = o.s("vtt")
-        poster = o.s("poster"); desc = o.s("desc"); logo = o.s("logo"); progressSlug = o.s("progressSlug").isEmpty ? o.s("id") : o.s("progressSlug")
+        poster = o.s("poster"); desc = o.s("desc"); logo = o.s("logo"); art = o.s("art"); progressSlug = o.s("progressSlug").isEmpty ? o.s("id") : o.s("progressSlug")
         season = o.i("season"); ep = o.i("ep")
         let fk = o.o("fsk")
         fskR = fk?.s("r") ?? ""

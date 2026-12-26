@@ -76,11 +76,13 @@ struct PlayerOverlay5: View {
         ZStack {
             VStack {
                 HStack {
-                    Button { m.onClose?() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundColor(.white).frame(width: 36, height: 36).glass5() }.buttonStyle(Shrink5())
+                    // Owner 2026-12-26: ✕ traf oft daneben → Steuerung ging nur weg. Trefferfläche jetzt 60×60 (sichtbar weiter 36).
+                    Button { m.onClose?() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundColor(.white).frame(width: 36, height: 36).glass5().frame(width: 60, height: 60).contentShape(Rectangle()) }.buttonStyle(Shrink5())
+                        .padding(.leading, -12).padding(.top, -12)
                     Spacer()
                     HStack(spacing: 16) {
                         AirPlayButton().frame(width: 24, height: 24)
-                        Button { m.touched(); panel = panel.isEmpty ? "main" : "" } label: { Image(systemName: "gearshape.fill").font(.system(size: 19)).foregroundColor(.white) }
+                        Button { m.touched(); panel = panel.isEmpty ? "main" : "" } label: { Image(systemName: "gearshape.fill").font(.system(size: 19)).foregroundColor(.white).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     }.padding(.horizontal, 12).frame(height: 36).glass5(Capsule())
                 }
                 Spacer()
@@ -92,21 +94,21 @@ struct PlayerOverlay5: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 10) {
                         if m.showSkip { skipPill }
-                        if m.info?.next != nil { Button { m.playNext() } label: { Image(systemName: "forward.end.fill").font(.system(size: 20)).foregroundColor(.white) } }
+                        if m.info?.next != nil { Button { m.playNext() } label: { Image(systemName: "forward.end.fill").font(.system(size: 20)).foregroundColor(.white).frame(width: 48, height: 44).contentShape(Rectangle()) } }
                     }
                 }
                 seekBar.padding(.top, 12)
             }
             .padding(.horizontal, 40).padding(.vertical, 22)
-            HStack(spacing: 70) {
-                Button { m.touched(); m.seekBy(-10) } label: { Image(systemName: "gobackward.10").font(.system(size: 30)).foregroundColor(.white) }
+            HStack(spacing: 46) {
+                Button { m.touched(); m.seekBy(-10) } label: { Image(systemName: "gobackward.10").font(.system(size: 30)).foregroundColor(.white).frame(width: 70, height: 70).contentShape(Rectangle()) }
                 Button { m.touched(); m.toggle() } label: {
                     ZStack {
                         if m.loading { Spinner5(size: 44) }
                         else { Image(systemName: m.playing ? "pause.fill" : "play.fill").font(.system(size: 44)).foregroundColor(.white) }
-                    }.frame(width: 56, height: 56)
+                    }.frame(width: 80, height: 80).contentShape(Rectangle())
                 }
-                Button { m.touched(); m.seekBy(10) } label: { Image(systemName: "goforward.10").font(.system(size: 30)).foregroundColor(.white) }
+                Button { m.touched(); m.seekBy(10) } label: { Image(systemName: "goforward.10").font(.system(size: 30)).foregroundColor(.white).frame(width: 70, height: 70).contentShape(Rectangle()) }
             }
         }
     }

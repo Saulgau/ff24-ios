@@ -75,12 +75,14 @@ final class Router: ObservableObject {
     }
     func closePlayer() {
         guard smoothRotate else { shown = nil; if play != nil { play = nil }; return }
+        // 2026-12-26 Owner: Schließen ohne Drehanimation – Player ist schon schwarz (PlayerView.close), hier hinter
+        // der Schwarzblende ohne UIKit-Animation hochkant drehen, dann die App weich einblenden.
         curtain = true
         var t = Transaction(); t.disablesAnimations = true
         withTransaction(t) { shown = nil }
         if play != nil { play = nil }
-        Orientation.landscape(false)
-        mainAfter(0.45) { withAnimation(.easeOut(duration: 0.25)) { self.curtain = false } }
+        Orientation.landscape(false, animated: false)
+        mainAfter(0.5) { withAnimation(.easeOut(duration: 0.35)) { self.curtain = false } }
     }
 
     func open(_ it: Item) { path.append(Route.title(it.key)) }

@@ -85,9 +85,12 @@ struct Detail5: View {
                     Color.clear.frame(height: 110)
                 }
                 .background(ScrollOffset5 { off = $0 })
+                .background(PullDismiss5 { if !router.path.isEmpty { router.path.removeLast() } })
             }
             .background(V5.bg)
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            // Runterziehen: Karte wird beim Ziehen leicht kleiner (Vorlage), Loslassen ab ~90 pt schließt
+            .scaleEffect(off > 0 ? max(0.9, 1 - off / 1400) : 1, anchor: .top)
             .padding(.top, 18)
             // Kopf: Titel beim Scrollen, Teilen + ✕
             HStack(spacing: 18) {
@@ -297,10 +300,11 @@ struct Search5: View {
                         hrow { ForEach(Array(store.web.all.filter { $0.soon == 0 }.sorted(by: byAdded).prefix(20))) { Poster5(it: $0, w: 188) } }
                     }
                 } else {
-                    let w = (V5.sw - 30) / 2
+                    // Owner 2026-12-26: auch die Suche zeigt Hochformat-Poster (mit Logo), 3 nebeneinander wie die Raster
+                    let w = floor((V5.sw - 20 - 16) / 3)
                     if res.isEmpty { Text("Keine Treffer für „\(q)“").font(.inter(16, .medium)).foregroundColor(V5.text2).padding(12) }
-                    LazyVGrid(columns: [GridItem(.fixed(w), spacing: 10), GridItem(.fixed(w))], spacing: 18) {
-                        ForEach(res) { it in SearchCell5(it: it, w: w) }
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 8), count: 3), spacing: 10) {
+                        ForEach(res) { it in Poster5(it: it, w: w) }
                     }.padding(.horizontal, 10).padding(.top, 8)
                 }
                 Color.clear.frame(height: 110)

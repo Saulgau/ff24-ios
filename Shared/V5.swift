@@ -96,16 +96,17 @@ struct Poster5: View {
                 if !it.pc.isEmpty {
                     Img(url: it.pc, fallback: it.poster)
                     LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black.opacity(0.72), location: 1)], startPoint: .top, endPoint: .bottom)
-                    VStack(spacing: big ? 8 : 4) {
-                        LogoOrTitle(it: it, size: big ? 20 : 12, align: .bottom).frame(width: w * 0.78, height: w * 0.3)
+                    // Owner 2026-12-26: Logo + „Neu“ ganz nach unten (nicht mittig)
+                    VStack(spacing: big ? 6 : 3) {
+                        LogoOrTitle(it: it, size: big ? 20 : 12, align: .bottom).frame(width: w * 0.8, height: w * 0.3, alignment: .bottom)
                         if let t = tag5(it) { TagPill5(t: t, big: big) }
-                    }.padding(.bottom, big ? 16 : 8)
+                    }.padding(.bottom, big ? 9 : 5)
                 } else {
                     Img(url: it.poster, fallback: it.card)
                     // Owner: „Neu“ immer unten mittig – an derselben Stelle wie bei den Postern mit Logo
                     if let t = tag5(it) {
                         LinearGradient(stops: [.init(color: .clear, location: 0.75), .init(color: .black.opacity(0.55), location: 1)], startPoint: .top, endPoint: .bottom)
-                        TagPill5(t: t, big: big).padding(.bottom, big ? 16 : 8)
+                        TagPill5(t: t, big: big).padding(.bottom, big ? 9 : 5)
                     }
                 }
             }
@@ -485,6 +486,37 @@ struct ScrollOffset5: UIViewRepresentable {
     func updateUIView(_ v: V, context: Context) { v.cb = onChange }
 }
 
+/// 2026-12-26 Owner: Detailansicht auch per Runterwischen schließen (wie Vorlage). Hängt sich an den Wisch-Erkenner
+/// der umgebenden ScrollView: oben am Anfang weiter als `dist` nach unten gezogen und losgelassen → `action`.
+struct PullDismiss5: UIViewRepresentable {
+    var dist: CGFloat = 90
+    let action: () -> Void
+    final class V: UIView {
+        weak var sv: UIScrollView?
+        var dist: CGFloat = 90
+        var action: (() -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard sv == nil else { return }
+            var p = superview
+            while let s = p, !(s is UIScrollView) { p = s.superview }
+            guard let s = p as? UIScrollView else { return }
+            sv = s
+            s.panGestureRecognizer.addTarget(self, action: #selector(pan(_:)))
+        }
+        @objc func pan(_ g: UIPanGestureRecognizer) {
+            guard g.state == .ended, let s = sv else { return }
+            let pull = -(s.contentOffset.y + s.adjustedContentInset.top)
+            if pull > dist || (pull > 30 && g.velocity(in: s).y > 900) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                action?()
+            }
+        }
+    }
+    func makeUIView(context: Context) -> V { let v = V(); v.isUserInteractionEnabled = false; v.dist = dist; v.action = action; return v }
+    func updateUIView(_ v: V, context: Context) { v.dist = dist; v.action = action }
+}
+
 func qual5(_ q: String) -> String {
     let l = q.lowercased()
     if l.contains("4k") || l.contains("uhd") { return "4K UHD" }
@@ -514,11 +546,11 @@ struct HeroPager5: View {
                                 V5.card
                                 Img(url: it.pc, fallback: it.poster)
                                 LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black.opacity(0.82), location: 0.78), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
-                                VStack(spacing: 14) {
-                                    LogoOrTitle(it: it, size: 24, align: .bottom).frame(width: 220, height: 80)
+                                VStack(spacing: 8) {
+                                    LogoOrTitle(it: it, size: 24, align: .bottom).frame(width: 230, height: 84, alignment: .bottom)
                                     if it.isSeries && !it.ne.isEmpty { Text("Neue Folgen jetzt verfügbar").font(.inter(13, .bold)).foregroundColor(.white) }
                                     MetaLine5(it: it)
-                                }.padding(.bottom, 22).padding(.horizontal, 20)
+                                }.padding(.bottom, 12).padding(.horizontal, 20)
                             }
                             .frame(width: cw, height: ch).clipShape(RoundedRectangle(cornerRadius: 8))
                         }.buttonStyle(Shrink5()).id(i)

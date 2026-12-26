@@ -301,9 +301,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// Player sperrt das iPhone auf Querformat (Orientation.landscape); sonst gilt Info.plist.
+    /// 2026-12-26 Owner: App am iPhone NUR hochkant, quer nur im Player (blieb nach dem Player sonst quer hängen).
     static var orientationLock: UIInterfaceOrientationMask = .all
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        AppDelegate.orientationLock
+        // `.all` = noch nie gesetzt → iPhone trotzdem hochkant
+        AppDelegate.orientationLock == .all && UIDevice.current.userInterfaceIdiom == .phone ? .portrait : AppDelegate.orientationLock
     }
 }
 
