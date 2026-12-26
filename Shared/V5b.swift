@@ -152,6 +152,12 @@ struct Detail5: View {
     }
 
     @ViewBuilder private func episodes(_ it: Item) -> some View {
+        episodesHeader(it)
+        if seasons.isEmpty { Spinner5(size: 34).frame(height: 160) }
+        ForEach(seasons.first { $0.n == cur }?.episodes ?? []) { e in episodeRow(it, e) }
+    }
+
+    private func episodesHeader(_ it: Item) -> some View {
         HStack {
             if !seasons.isEmpty {
                 Button { pick = true } label: {
@@ -168,32 +174,34 @@ struct Detail5: View {
                 } label: { HStack(spacing: 8) { Text("Alle downloaden").font(.inter(15)); Image(systemName: "arrow.down.to.line").font(.system(size: 15, weight: .semibold)) }.foregroundColor(.white) }
             }
         }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
-        if seasons.isEmpty { Spinner5(size: 34).frame(height: 160) }
-        ForEach(seasons.first { $0.n == cur }?.episodes ?? []) { e in
-            let ep = store.progress.values.first { $0.seriesId == it.id && $0.season == cur && $0.episode == e.n }
-            Button { if e.ok { router.playEpisode(it.id, cur, e.n, start: (ep != nil && ep!.pct < 95) ? ep!.pos : 0) } } label: {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(spacing: 12) {
-                        ZStack(alignment: .bottomLeading) {
-                            V5.card
-                            Img(url: e.thumb, fallback: it.card)
-                            if e.ok { Image(systemName: "play.fill").font(.system(size: 12)).foregroundColor(.black).frame(width: 30, height: 30).background(Circle().fill(Color.white)).frame(maxWidth: .infinity, maxHeight: .infinity) }
-                            if let ep { ZStack(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.3)); Rectangle().fill(V5.accent).frame(width: 133 * CGFloat(max(3, min(100, ep.pct))) / 100) }.frame(height: 3) }
-                        }.frame(width: 133, height: 75).clipShape(RoundedRectangle(cornerRadius: 4))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("\(e.n). " + (e.title.isEmpty ? "Folge \(e.n)" : e.title)).font(.inter(14, .bold)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
-                            HStack(spacing: 6) {
-                                Text(!e.ok ? "Bald verfügbar" : e.min > 0 ? "\(e.min) Min." : "").font(.inter(12)).foregroundColor(V5.text2)
-                                if e.ok && !it.fsk.isEmpty { Badge5(t: it.fsk) }
-                            }
+    }
+
+    private func episodeRow(_ it: Item, _ e: WebEpisode) -> some View {
+        let ep = store.progress.values.first { $0.seriesId == it.id && $0.season == cur && $0.episode == e.n }
+        let title: String = e.title.isEmpty ? "Folge \(e.n)" : e.title
+        let info: String = !e.ok ? "Bald verfügbar" : (e.min > 0 ? "\(e.min) Min." : "")
+        return Button { if e.ok { router.playEpisode(it.id, cur, e.n, start: (ep != nil && ep!.pct < 95) ? ep!.pos : 0) } } label: {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 12) {
+                    ZStack(alignment: .bottomLeading) {
+                        V5.card
+                        Img(url: e.thumb, fallback: it.card)
+                        if e.ok { Image(systemName: "play.fill").font(.system(size: 12)).foregroundColor(.black).frame(width: 30, height: 30).background(Circle().fill(Color.white)).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                        if let ep { ZStack(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.3)); Rectangle().fill(V5.accent).frame(width: 133 * CGFloat(max(3, min(100, ep.pct))) / 100) }.frame(height: 3) }
+                    }.frame(width: 133, height: 75).clipShape(RoundedRectangle(cornerRadius: 4))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(e.n). \(title)").font(.inter(14, .bold)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
+                        HStack(spacing: 6) {
+                            Text(info).font(.inter(12)).foregroundColor(V5.text2)
+                            if e.ok && !it.fsk.isEmpty { Badge5(t: it.fsk) }
                         }
-                        Spacer()
-                        if e.ok && !KidsCfg.active { EpisodeDownloadIcon(seriesId: it.id, season: cur, ep: e.n) }
                     }
-                    if !e.desc.isEmpty { Text(e.desc).font(.inter(13)).foregroundColor(V5.text2).lineLimit(3).multilineTextAlignment(.leading) }
-                }.padding(.horizontal, 20).padding(.vertical, 10)
-            }.buttonStyle(PressStyle())
-        }
+                    Spacer()
+                    if e.ok && !KidsCfg.active { EpisodeDownloadIcon(seriesId: it.id, season: cur, ep: e.n) }
+                }
+                if !e.desc.isEmpty { Text(e.desc).font(.inter(13)).foregroundColor(V5.text2).lineLimit(3).multilineTextAlignment(.leading) }
+            }.padding(.horizontal, 20).padding(.vertical, 10)
+        }.buttonStyle(PressStyle())
     }
 
     private func similar(_ it: Item, _ sw: CGFloat) -> some View {
