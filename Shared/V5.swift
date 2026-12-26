@@ -116,6 +116,20 @@ struct Poster5: View {
     }
 }
 
+/// Downloads-Symbol oben rechts wie Vorlage (IMG_0654): weißes abgerundetes Feld, schmaler Balken darüber, Pfeil ausgespart
+struct DLIcon5: View {
+    var size: CGFloat = 24
+    var body: some View {
+        VStack(spacing: size * 0.08) {
+            RoundedRectangle(cornerRadius: size * 0.06).fill(Color.white).frame(width: size * 0.62, height: size * 0.11)
+            ZStack {
+                RoundedRectangle(cornerRadius: size * 0.16).fill(Color.white)
+                Image(systemName: "arrow.down").font(.system(size: size * 0.5, weight: .heavy)).foregroundColor(V5.bg)
+            }.frame(width: size, height: size * 0.78)
+        }.frame(width: size, height: size).contentShape(Rectangle())
+    }
+}
+
 struct Head5: View {
     let t: String
     var body: some View { Text(t).font(.inter(18, .semibold)).foregroundColor(Color(hex: 0xE6E6E6)).padding(.leading, 22).padding(.top, 26).padding(.bottom, 10).frame(maxWidth: .infinity, alignment: .leading) }
@@ -280,7 +294,7 @@ struct Home5: View {
             HStack {
                 Text("Für dich").font(.inter(24, .bold)).foregroundColor(.white)
                 Spacer()
-                if !kids.on { Button { router.switchTab("downloads") } label: { Image(systemName: "arrow.down.square.fill").font(.system(size: 24)).foregroundColor(.white) } }
+                if !kids.on { Button { router.switchTab("downloads") } label: { DLIcon5() } }
             }
             .padding(.leading, 22).padding(.trailing, 26).frame(height: 56)
             .background(Group { if off < -20 { ZStack { Rectangle().fill(.regularMaterial); V5.bg.opacity(0.45) }.ignoresSafeArea(edges: .top) } })
@@ -591,7 +605,7 @@ struct Grid5: View {
                 }
             }
             TopBar5(title: kind == "serien" ? "Serien" : "Filme", back: { if router.path.isEmpty { router.switchTab("home") } else { router.path.removeLast() } },
-                    right: AnyView(Button { router.switchTab("downloads") } label: { Image(systemName: "arrow.down.square.fill").font(.system(size: 24)).foregroundColor(.white) }))
+                    right: AnyView(Button { router.switchTab("downloads") } label: { DLIcon5() }))
         }
         .background(V5.bg.ignoresSafeArea())
         .onChange(of: picker) { v in

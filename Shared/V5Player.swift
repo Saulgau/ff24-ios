@@ -10,6 +10,8 @@ struct PlayerOverlay5: View {
     @State private var drag: Double? = nil
     @State private var locked = false     // „Bedienelemente sperren“ (Vorlage IMG_0700)
     @State private var lockHint = false
+    @State private var lastTap = Date.distantPast
+    @State private var tapToggled = false
     @State private var flash = 0          // −1/+1: kleines Spul-Symbol am Rand (Vorlage IMG_0714)
     @State private var flashN = 0
 
@@ -35,8 +37,20 @@ struct PlayerOverlay5: View {
     private var main: some View {
         ZStack {
             Color.clear.contentShape(Rectangle()).ignoresSafeArea()
-                .gesture(SpatialTapGesture(count: 2).onEnded { v in let d = v.location.x < UIScreen.main.bounds.width / 2 ? -10 : 10; m.seekBy(Double(d)); showFlash(d) }
-                    .exclusively(before: TapGesture().onEnded { if !panel.isEmpty { panel = "" } else { m.tapScreen() } }))
+                // Owner: Ein Tipp muss SOFORT reagieren (vorher wartete iOS erst ab, ob ein Doppeltipp kommt → „30-mal drücken“-Gefühl).
+                // Jetzt: Tipp schaltet sofort; kommt innerhalb 0,3 s ein zweiter Tipp, wird gespult und das Umschalten zurückgenommen.
+                .gesture(SpatialTapGesture().onEnded { v in
+                    let now = Date()
+                    if now.timeIntervalSince(lastTap) < 0.3 {
+                        lastTap = .distantPast
+                        let d = v.location.x < UIScreen.main.bounds.width / 2 ? -10 : 10
+                        m.seekBy(Double(d)); showFlash(d)
+                        if tapToggled { m.tapScreen() }   // ersten Tipp rückgängig: Steuerung bleibt wie vorher
+                    } else {
+                        lastTap = now
+                        if !panel.isEmpty { panel = ""; tapToggled = false } else { m.tapScreen(); tapToggled = true }
+                    }
+                })
             Color.black.opacity(m.visible ? 0.42 : 0).ignoresSafeArea().allowsHitTesting(false).animation(.easeOut(duration: 0.22), value: m.visible)
             if m.loading && !m.visible { Spinner5(size: 46) }
             if flash != 0 {

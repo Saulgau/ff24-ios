@@ -2,6 +2,9 @@ import Foundation
 import AVFoundation
 import UIKit
 import SwiftUI
+#if os(iOS)
+import AVKit
+#endif
 #if canImport(MPVKit)
 import MPVKit
 #endif
