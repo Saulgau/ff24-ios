@@ -7,6 +7,7 @@ enum Route: Hashable {
     case title(String)                       // Item.key
     case list(kind: String, g: String, s: String)
     case cont, settings, support, feedback, ticket(String), iptv, forgot, login(register: Bool)
+    case mylist5, appsettings5, konto5        // 2026-12-26 v5-Unterseiten
 }
 
 struct PlayRequest: Identifiable {
@@ -204,6 +205,7 @@ struct Root: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @ObservedObject private var kids = Kids.shared
+    @State private var welcome = !UserDefaults.standard.bool(forKey: "v5_welcome_seen")
 
     var body: some View {
         #if os(tvOS) && FF24NEU
@@ -249,7 +251,23 @@ struct Root: View {
         .toast($router.toast)
         .onOpenURL { u in Task { await router.deep(u) } }
         #else
-        if RemoteCfg.bool("ui.v4", true) {
+        if RemoteCfg.bool("ui.v5", true) {
+            // 2026-12-26 Owner: neue Oberfläche v5 (Aufbau der Vorlage, wie Android ui/v5)
+            ZStack(alignment: .bottom) {
+                stack { PhoneRoot5() }
+                TabBar5()
+                if welcome && store.user == nil {
+                    Login5(onSkip: { UserDefaults.standard.set(true, forKey: "v5_welcome_seen"); welcome = false },
+                           onDone: { UserDefaults.standard.set(true, forKey: "v5_welcome_seen"); welcome = false }).transition(.opacity)
+                }
+            }
+            .background(V5.bg.ignoresSafeArea())
+            .overlay(SnowOverlay().allowsHitTesting(false))
+            .fullScreenCover(item: $router.play) { PlayerView(req: $0) }
+            .sheet(item: $router.menuFor) { ContinueMenu(it: $0).presentationDetents([.height(260)]) }
+            .toast($router.toast)
+            .onOpenURL { _ in }
+        } else if RemoteCfg.bool("ui.v4", true) {
             // 2026-12-24 Owner: iPhone/iPad genau wie die neue Android-Handy-Oberfläche (Phone4.swift)
             stack { PhoneRoot4() }
             .background(P4.bg.ignoresSafeArea())
@@ -297,6 +315,11 @@ struct Root: View {
     }
 
     private var isLoginRoute: Bool { false }
+    #if os(iOS)
+    private var v5: Bool { RemoteCfg.bool("ui.v5", true) }
+    #else
+    private var v5: Bool { false }
+    #endif
 
     @ViewBuilder
     private func stack<C: View>(@ViewBuilder _ c: () -> C) -> some View {
@@ -308,10 +331,16 @@ struct Root: View {
                         switch r {
                         #if FF24NEU
                         case .title(let k): NeuDetail(key: k)
+                        #elseif os(iOS)
+                        case .title(let k): v5 ? AnyView(Detail5(key: k)) : AnyView(DetailView(key: k))
                         #else
                         case .title(let k): DetailView(key: k)
                         #endif
+                        #if os(iOS)
+                        case .list(let kind, let g, let s): v5 ? AnyView(Grid5(kind: kind, g: g, s: s)) : AnyView(ListView(kind: kind, g: g, s: s))
+                        #else
                         case .list(let kind, let g, let s): ListView(kind: kind, g: g, s: s)
+                        #endif
                         case .cont: ContinueView()
                         case .settings: SettingsView()
                         case .support: SupportView()
@@ -319,7 +348,15 @@ struct Root: View {
                         case .ticket(let id): TicketView(id: id)
                         case .iptv: IptvView()
                         case .forgot: ForgotView()
+                        #if os(iOS)
+                        case .login(let reg): v5 ? AnyView(Login5(register0: reg)) : AnyView(LoginView(register: reg))
+                        case .mylist5: MyList5()
+                        case .appsettings5: AppSettings5()
+                        case .konto5: Konto5()
+                        #else
                         case .login(let reg): LoginView(register: reg)
+                        case .mylist5, .appsettings5, .konto5: EmptyView()
+                        #endif
                         }
                     }
                     .toolbar(.hidden, for: .navigationBar)

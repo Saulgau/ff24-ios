@@ -23,6 +23,9 @@ final class Item: Identifiable, Hashable {
     // 2026-12-23 Kinder-Modus: nk = im Editor gesperrt, ka = Mindestalter der Kinder-KI
     var nk = false
     var ka = 0
+    // 2026-12-26 App v5: textloses Poster (TMDB) für Logo darüber; Dokus nicht in normalen Reihen
+    var pc = ""
+    var doku = false
 
     var key: String { "\(t):\(id)" }
     var isSeries: Bool { t == "s" }
@@ -34,6 +37,7 @@ final class Item: Identifiable, Hashable {
         genres = o.strs("genres"); rating = o.d("rating") ?? 0
         card = unpackImg(o.s("card")); hero = unpackImg(o.s("hero")); poster = unpackImg(o.s("poster")); logo = unpackImg(o.s("logo"))
         soon = o.i("soon") ?? 0; fsk = o.s("fsk"); nk = (o.i("nk") ?? 0) == 1; ka = o.i("ka") ?? 0
+        pc = unpackImg(o.s("pc")); doku = (o.i("doku") ?? 0) == 1
         prog = ((o["prog"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }
         nf = o.d("nf") ?? 0
         ns = ((o["ns"] as? [Any]) ?? []).compactMap { (($0 as? [Any])?.last as? NSNumber)?.doubleValue }

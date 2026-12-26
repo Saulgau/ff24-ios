@@ -1,0 +1,540 @@
+#if os(iOS)
+import SwiftUI
+
+// 2026-12-26 Owner: neue Handy-Oberfläche „v5“ – genau wie Android ui/v5 (Aufbau der Vorlage ~/ff24-neue-app-vorlage,
+// Disney+-Rundgang), aber FilmFrei24-Logo, -Name und -Farben. Maße in pt = Punkte der Vorlage (440 × 956).
+// Abschaltbar ohne Update: app-config.json "ui.v5": false → v4-Oberfläche.
+
+enum V5 {
+    static let bg = Color(hex: 0x090D14)
+    static let card = Color(hex: 0x191E25)
+    static let chip = Color(hex: 0x191E25)
+    static let chipLine = Color(hex: 0x2E3540)
+    static let sheet = Color(hex: 0x1B2027)
+    static let section = Color(hex: 0x1B2230)
+    static let line = Color.white.opacity(0.14)
+    static let text2 = Color(hex: 0xAEB3B8)
+    static let text3 = Color(hex: 0x8197A4)
+    static let accent = Color(hex: 0xA855F7)
+    static let accent2 = Color(hex: 0x7C3AED)
+    static let badge = Color(hex: 0x2E3540)
+    static let link = Color(hex: 0xB88CFF)
+    static let red = Color(hex: 0xE5174A)
+}
+
+/// Owner „Buttons alles Mica-Effekt“: Glas-Knopf (System-Weichzeichner + milchiger Verlauf + Lichtkante).
+struct Glass5<S: Shape>: ViewModifier {
+    var shape: S
+    func body(content: Content) -> some View {
+        content
+            .background(shape.fill(LinearGradient(colors: [Color.white.opacity(0.25), Color(hex: 0xB89CFF, alpha: 0.12), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom)))
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(shape.stroke(LinearGradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0.06), Color.white.opacity(0.18)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .clipShape(shape)
+    }
+}
+extension View {
+    func glass5<S: Shape>(_ s: S) -> some View { modifier(Glass5(shape: s)) }
+    func glass5() -> some View { modifier(Glass5(shape: Circle())) }
+}
+
+/// Karten/Knöpfe geben beim Antippen leicht nach (Vorlage).
+struct Shrink5: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 0.95 : 1).animation(.easeOut(duration: configuration.isPressed ? 0.09 : 0.16), value: configuration.isPressed)
+    }
+}
+
+func meta5(_ it: Item) -> String { [it.year, it.genres.first ?? ""].filter { !$0.isEmpty }.joined(separator: " • ") }
+func dur5(_ m: Int) -> String { m <= 0 ? "" : m >= 60 ? "\(m / 60) Std., \(m % 60) Min." : "\(m) Min." }
+func metaLong5(_ it: Item) -> String {
+    let y = it.isSeries ? [it.year, it.endYear].filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "–") : it.year
+    return [y, it.isSeries ? (it.seasons == 1 ? "1 Staffel" : "\(it.seasons) Staffeln") : dur5(it.min), it.genres.prefix(2).joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " • ")
+}
+
+/// Kleine weiße Marke „Neu“ / „Neue Folge“ / „Bald“.
+func tag5(_ it: Item) -> String? {
+    let week = Date().timeIntervalSince1970 - 7 * 86400
+    if it.soon == 1 { return "Bald" }
+    if it.isSeries && it.ne.contains(where: { $0 > week }) { return "Neue Folge" }
+    if it.isSeries && it.nf > week { return "Neu" }
+    if !it.isSeries, let d = ISO8601DateFormatter.ymd.date(from: String(it.added.prefix(10))), d.timeIntervalSince1970 > week { return "Neu" }
+    return nil
+}
+extension ISO8601DateFormatter {
+    static let ymd: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withFullDate]; return f }()
+}
+
+struct Badge5: View {
+    let t: String; var size: CGFloat = 11
+    var body: some View { Text(t).font(.inter(size - 1, .bold)).foregroundColor(.white).padding(.horizontal, 5).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: 3).fill(V5.badge)) }
+}
+struct MetaLine5: View {
+    let it: Item; var size: CGFloat = 12
+    var body: some View {
+        HStack(spacing: 7) {
+            if !it.fsk.isEmpty { Badge5(t: it.fsk, size: size) }
+            Text(meta5(it)).font(.inter(size)).foregroundColor(V5.text2).lineLimit(1)
+        }
+    }
+}
+struct TagPill5: View {
+    let t: String; var big = false
+    var body: some View { Text(t).font(.inter(big ? 11 : 9, .bold)).foregroundColor(.black).padding(.horizontal, 4).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: 3).fill(Color.white)) }
+}
+
+/// Owner: alle Poster gleich – textloses Poster (pc) + Logo unten, „Neu“ mittig unter dem Logo; ohne pc normales Poster.
+struct Poster5: View {
+    let it: Item
+    var w: CGFloat
+    var h: CGFloat? = nil
+    var big = false
+    @EnvironmentObject var router: Router
+    var body: some View {
+        Button { router.open(it) } label: {
+            ZStack(alignment: .bottom) {
+                V5.card
+                if !it.pc.isEmpty {
+                    Img(url: it.pc, fallback: it.poster)
+                    LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black.opacity(0.72), location: 1)], startPoint: .top, endPoint: .bottom)
+                    VStack(spacing: big ? 8 : 4) {
+                        LogoOrTitle(it: it, size: big ? 20 : 12, align: .bottom).frame(width: w * 0.78, height: w * 0.3)
+                        if let t = tag5(it) { TagPill5(t: t, big: big) }
+                    }.padding(.bottom, big ? 16 : 8)
+                } else {
+                    Img(url: it.poster, fallback: it.card)
+                    if let t = tag5(it) { TagPill5(t: t, big: big).padding(big ? 8 : 5).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+                }
+            }
+            .frame(width: w, height: h ?? w * 1.5)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
+        }.buttonStyle(Shrink5())
+    }
+}
+
+struct Head5: View {
+    let t: String
+    var body: some View { Text(t).font(.inter(18, .semibold)).foregroundColor(Color(hex: 0xE6E6E6)).padding(.leading, 22).padding(.top, 26).padding(.bottom, 10).frame(maxWidth: .infinity, alignment: .leading) }
+}
+
+/// Lade-Kringel: Lila-Bogen mit Verlauf, nur das helle Ende rund (Owner: kein Punkt vorne).
+struct Spinner5: View {
+    var size: CGFloat = 36
+    @State private var a = 0.0
+    var body: some View {
+        ZStack {
+            Circle().trim(from: 0, to: 0.83).stroke(AngularGradient(colors: [.clear, V5.accent.opacity(0.3), V5.accent], center: .center, startAngle: .degrees(0), endAngle: .degrees(300)), style: StrokeStyle(lineWidth: 3, lineCap: .butt))
+            Circle().fill(V5.accent).frame(width: 3, height: 3).offset(x: size / 2 - 1.5).rotationEffect(.degrees(299))
+        }
+        .frame(width: size, height: size).rotationEffect(.degrees(a))
+        .onAppear { withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { a = 360 } }
+    }
+}
+
+struct BackCircle5: View {
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) { Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold)).foregroundColor(.white).frame(width: 30, height: 30).glass5() }.buttonStyle(Shrink5())
+    }
+}
+
+struct TopBar5: View {
+    let title: String
+    var back: (() -> Void)?
+    var right: AnyView? = nil
+    var body: some View {
+        ZStack {
+            Text(title).font(.inter(17, .semibold)).foregroundColor(.white).lineLimit(1).padding(.horizontal, 50)
+            HStack { if let back { BackCircle5(action: back) }; Spacer(); if let right { right } }
+        }
+        .padding(.horizontal, 22).frame(height: 56)
+        .background(.ultraThinMaterial.opacity(0.9)).background(V5.bg.opacity(0.55))
+    }
+}
+
+/// Weißer Hauptknopf (ABSPIELEN): volle Breite, 44 hoch, Großbuchstaben mit Sperrung.
+struct WhiteBtn5: View {
+    let label: String; var icon: String? = "play.fill"; var enabled = true; let action: () -> Void
+    var body: some View {
+        Button { if enabled { action() } } label: {
+            HStack(spacing: 8) {
+                if let icon, enabled { Image(systemName: icon).font(.system(size: 15, weight: .bold)) }
+                Text(label).font(.inter(15, .bold)).tracking(1.6)
+            }.foregroundColor(.black).frame(maxWidth: .infinity).frame(height: 44).background(Capsule().fill(Color.white.opacity(enabled ? 1 : 0.35)))
+        }.buttonStyle(Shrink5())
+    }
+}
+
+// MARK: - Hülle
+
+struct PhoneRoot5: View {
+    @EnvironmentObject var router: Router
+    var body: some View {
+        Group {
+            switch router.tab {
+            case "suche": Search5()
+            case "mein", "konto": Profile5()
+            case "wuensche": Wishes5()
+            case "kinder": KidsView()
+            case "nachrichten": MessagesView()
+            case "downloads": Downloads5()
+            case "filme": Grid5(kind: "filme")
+            case "serien": Grid5(kind: "serien")
+            case "wuensche-alt": WishesView()
+            default: Home5()
+            }
+        }
+        .background(V5.bg.ignoresSafeArea())
+    }
+}
+
+/// Untere Leiste (IMG_0654): 4 gefüllte Symbole ohne Text, Milchglas, aktiv weiß.
+struct TabBar5: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @ObservedObject private var kids = Kids.shared
+    var body: some View {
+        let active = ["suche", "wuensche"].contains(router.tab) ? router.tab : (["home", "filme", "serien"].contains(router.tab) ? "home" : "mein")
+        HStack(spacing: 0) {
+            tab("home", "house.fill", active)
+            if !kids.on { tab("wuensche", "bolt.fill", active) }
+            tab("suche", "magnifyingglass", active)
+            Button { router.switchTab("mein") } label: {
+                Avatar(user: store.user, size: 28).overlay(Circle().stroke(active == "mein" ? Color.white : .clear, lineWidth: 1.5)).frame(maxWidth: .infinity, minHeight: 54)
+            }.buttonStyle(PressStyle())
+        }
+        .background(.ultraThinMaterial.opacity(0.95)).background(V5.bg.opacity(0.5).ignoresSafeArea(edges: .bottom))
+    }
+    private func tab(_ r: String, _ ic: String, _ active: String) -> some View {
+        Button { router.switchTab(r) } label: {
+            Image(systemName: ic).font(.system(size: 22, weight: r == "suche" ? .bold : .regular)).foregroundColor(r == active ? .white : Color(hex: 0x8E8E93))
+                .frame(maxWidth: .infinity, minHeight: 54).contentShape(Rectangle())
+        }.buttonStyle(PressStyle())
+    }
+}
+
+// MARK: - Für dich
+
+private struct OffKey: PreferenceKey { static var defaultValue: CGFloat = 0; static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() } }
+
+struct Home5: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @ObservedObject private var kids = Kids.shared
+    @State private var off: CGFloat = 0
+    @State private var heroes: [Item] = []
+
+    var body: some View {
+        let sw = UIScreen.main.bounds.width
+        ZStack(alignment: .top) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    GeometryReader { g in Color.clear.preference(key: OffKey.self, value: g.frame(in: .named("home5")).minY) }.frame(height: 0)
+                    Color.clear.frame(height: 56)
+                    chips
+                    if store.web.isEmpty { Spinner5(size: 40).frame(maxWidth: .infinity).frame(height: 420) }
+                    else {
+                        if !heroes.isEmpty { HeroPager5(items: heroes, sw: sw) }
+                        sections
+                    }
+                    Color.clear.frame(height: 110)
+                }
+            }
+            .coordinateSpace(name: "home5")
+            .onPreferenceChange(OffKey.self) { off = $0 }
+            HStack {
+                Text("Für dich").font(.inter(24, .bold)).foregroundColor(.white)
+                Spacer()
+                if !kids.on { Button { router.switchTab("downloads") } label: { Image(systemName: "arrow.down.square.fill").font(.system(size: 24)).foregroundColor(.white) } }
+            }
+            .padding(.leading, 22).padding(.trailing, 26).frame(height: 56)
+            .background(Group { if off < -40 { Rectangle().fill(.ultraThinMaterial).background(V5.bg.opacity(0.55)).ignoresSafeArea(edges: .top) } })
+        }
+        .background(V5.bg.ignoresSafeArea())
+        .onAppear { if heroes.isEmpty { heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, 6) } }
+        .onChange(of: store.web.all.count) { _ in heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, 6) }
+    }
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip("Serien", "tv.fill") { router.switchTab("serien") }
+                chip("Filme", "film.fill") { router.switchTab("filme") }
+                chip("Neu", nil) { router.list("filme", s: "neu") }
+                chip("Bald", nil) { router.list("filme", s: "neu") }
+                chip(kids.on ? "Kinder-Modus beenden" : "Kinder", nil) { router.switchTab("kinder") }
+            }.padding(.horizontal, 16)
+        }.padding(.top, 4).padding(.bottom, 20)
+    }
+    private func chip(_ l: String, _ ic: String?, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            HStack(spacing: 7) {
+                if let ic { Image(systemName: ic).font(.system(size: 14)) }
+                Text(l).font(.inter(15, .medium))
+            }.foregroundColor(.white).padding(.horizontal, 14).frame(height: 38)
+            .background(Capsule().fill(V5.chip)).overlay(Capsule().stroke(V5.chipLine, lineWidth: 1))
+        }.buttonStyle(Shrink5())
+    }
+
+    @ViewBuilder private var sections: some View {
+        let all = store.web.all
+        let avail = all.filter { $0.soon == 0 && !$0.doku }
+        let dokus = all.filter { $0.soon == 0 && $0.doku }
+        let seed = Int(Date().timeIntervalSince1970 / 86400)
+        let emp = Array(avail.sorted(by: byScore).prefix(40)).enumerated().sorted { ($0.offset * 7919 + seed) % 40 < ($1.offset * 7919 + seed) % 40 }.map(\.element).prefix(20)
+        Head5(t: "Empfehlungen für dich")
+        hrow { ForEach(Array(emp)) { Poster5(it: $0, w: 253, h: 377, big: true) } }
+        if !store.contItems.isEmpty { Head5(t: "Weiterschauen"); ContRow5() }
+        let soon = all.filter { $0.soon == 1 && !$0.doku }.sorted(by: byAdded)
+        if !soon.isEmpty { Head5(t: "Bald verfügbar"); hrow { ForEach(Array(soon.prefix(20))) { Poster5(it: $0, w: 253, h: 377, big: true) } } }
+        if !store.wlItems.isEmpty { Head5(t: "Meine Liste"); hrow { ForEach(Array(store.wlItems.prefix(30))) { Poster5(it: $0, w: 122) } } }
+        Head5(t: "Neu hinzugefügt")
+        hrow { ForEach(Array(store.web.films.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(30))) { Poster5(it: $0, w: 122) } }
+        Head5(t: "Neue Folgen")
+        hrow { ForEach(Array(store.web.series.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(20))) { Land5(it: $0) } }
+        let topS = store.web.top.filter { $0.isSeries }
+        if !topS.isEmpty { Head5(t: "Top 10 Serien heute in Deutschland"); TopRow5(items: Array(topS.prefix(10))) }
+        Collections5()
+        let topF = store.web.top.filter { !$0.isSeries }
+        if !topF.isEmpty { Head5(t: "Top 10 Filme heute in Deutschland"); TopRow5(items: Array(topF.prefix(10))) }
+        Head5(t: "Derzeit beliebt")
+        hrow { ForEach(Array(avail.filter { $0.votes > 800 }.sorted { $0.rating > $1.rating }.prefix(30))) { Poster5(it: $0, w: 122) } }
+        if !dokus.isEmpty { Head5(t: "Dokus"); hrow { ForEach(Array(dokus.sorted(by: byAdded).prefix(30))) { Land5(it: $0) } } }
+        let counts = Dictionary(grouping: avail.flatMap(\.genres), by: { $0 }).mapValues(\.count).filter { $0.value >= 8 && !$0.key.hasPrefix("Dokument") }.sorted { $0.value > $1.value }.prefix(12)
+        ForEach(Array(counts.enumerated()), id: \.element.key) { i, g in
+            Head5(t: g.key)
+            let l = Array(avail.filter { $0.genres.contains(g.key) }.sorted(by: byScore).prefix(30))
+            if i % 5 == 2 { hrow { ForEach(l) { Land5(it: $0) } } } else { hrow { ForEach(l) { Poster5(it: $0, w: 122) } } }
+        }
+    }
+}
+
+func hrow<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+    ScrollView(.horizontal, showsIndicators: false) { LazyHStack(alignment: .top, spacing: 10) { c() }.padding(.horizontal, 22) }
+}
+
+/// Titelkarten-Karussell: Karte (Breite − 56) × 520/384, Nachbarn am Rand, wechselt alle 7 s.
+struct HeroPager5: View {
+    let items: [Item]
+    let sw: CGFloat
+    @EnvironmentObject var router: Router
+    @State private var idx = 0
+    let timer = Timer.publish(every: 7, on: .main, in: .common).autoconnect()
+    var body: some View {
+        let cw = sw - 56, ch = cw * 520 / 384
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 12) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { i, it in
+                        Button { router.open(it) } label: {
+                            ZStack(alignment: .bottom) {
+                                V5.card
+                                Img(url: it.pc, fallback: it.poster)
+                                LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black.opacity(0.82), location: 0.78), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+                                VStack(spacing: 14) {
+                                    LogoOrTitle(it: it, size: 24, align: .bottom).frame(width: 220, height: 80)
+                                    if it.isSeries && !it.ne.isEmpty { Text("Neue Folgen jetzt verfügbar").font(.inter(13, .bold)).foregroundColor(.white) }
+                                    MetaLine5(it: it)
+                                }.padding(.bottom, 22).padding(.horizontal, 20)
+                            }
+                            .frame(width: cw, height: ch).clipShape(RoundedRectangle(cornerRadius: 8))
+                        }.buttonStyle(Shrink5()).id(i)
+                    }
+                }.padding(.horizontal, 28)
+            }
+            .onReceive(timer) { _ in idx = (idx + 1) % max(items.count, 1); withAnimation(.easeInOut(duration: 0.5)) { proxy.scrollTo(idx, anchor: .center) } }
+        }
+        .frame(height: ch)
+    }
+}
+
+struct ContRow5: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    var body: some View {
+        hrow {
+            ForEach(Array(store.contItems.prefix(20)), id: \.0.key) { pair in
+                let (it, p) = pair
+                VStack(alignment: .leading, spacing: 0) {
+                    Button { router.playItem(it) } label: {
+                        ZStack(alignment: .trailing) {
+                            V5.card
+                            Img(url: it.card.isEmpty ? it.hero : it.card, fallback: it.poster)
+                            LogoOrTitle(it: it, size: 15, align: .leading).frame(width: 110, height: 46).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10)
+                            Image(systemName: "play.fill").font(.system(size: 16)).foregroundColor(.black).frame(width: 38, height: 38).background(Circle().fill(Color.white)).padding(.trailing, 12)
+                        }.frame(width: 253, height: 142).clipShape(RoundedRectangle(cornerRadius: 6))
+                    }.buttonStyle(Shrink5())
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(Color.white.opacity(0.25))
+                        Rectangle().fill(V5.accent).frame(width: 253 * CGFloat(max(2, min(100, p.pct))) / 100)
+                    }.frame(width: 253, height: 3)
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(left5(it, p)).font(.inter(12)).foregroundColor(V5.text2).lineLimit(1)
+                            Text(it.title).font(.inter(15, .bold)).foregroundColor(.white).lineLimit(1)
+                            MetaLine5(it: it).padding(.top, 2)
+                        }
+                        Spacer()
+                        Button { router.menuFor = it } label: { Image(systemName: "ellipsis").rotationEffect(.degrees(90)).foregroundColor(.white).frame(width: 22, height: 22) }
+                    }.padding(.top, 6).frame(width: 253)
+                }
+            }
+        }
+    }
+}
+
+func left5(_ it: Item, _ p: WatchProgress) -> String {
+    let m = p.dur > 0 ? Int((p.dur - p.pos) / 60) : 0
+    let t = m >= 60 ? "Noch \(m / 60) Std. \(m % 60) Min." : m > 0 ? "Noch \(m) Min." : ""
+    if it.isSeries, let s = p.season { return ["S\(s):F\(p.episode ?? 1)", t].filter { !$0.isEmpty }.joined(separator: " · ") }
+    return t
+}
+
+struct Land5: View {
+    let it: Item
+    @EnvironmentObject var router: Router
+    var body: some View {
+        Button { router.open(it) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack(alignment: .bottomLeading) {
+                    V5.card
+                    Img(url: it.card.isEmpty ? it.hero : it.card, fallback: it.poster)
+                    LogoOrTitle(it: it, size: 15, align: .bottomLeading).frame(width: 110, height: 40).padding(10)
+                    if let t = tag5(it) { TagPill5(t: t).padding(6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+                }.frame(width: 253, height: 142).clipShape(RoundedRectangle(cornerRadius: 6))
+                Text(it.title).font(.inter(14, .bold)).foregroundColor(.white).lineLimit(1).padding(.top, 7)
+                MetaLine5(it: it).padding(.top, 3)
+            }.frame(width: 253)
+        }.buttonStyle(Shrink5())
+    }
+}
+
+/// Top 10: Karte 293×437, Zahl im Eck mit weichem Verlauf.
+struct TopRow5: View {
+    let items: [Item]
+    @EnvironmentObject var router: Router
+    var body: some View {
+        hrow {
+            ForEach(Array(items.enumerated()), id: \.element.key) { i, it in
+                Button { router.open(it) } label: {
+                    ZStack(alignment: .topLeading) {
+                        V5.card
+                        if !it.pc.isEmpty {
+                            Img(url: it.pc, fallback: it.poster)
+                            LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: .black.opacity(0.7), location: 1)], startPoint: .top, endPoint: .bottom)
+                            LogoOrTitle(it: it, size: 20, align: .bottom).frame(width: 220, height: 70).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 44)
+                        } else { Img(url: it.poster, fallback: it.card) }
+                        RadialGradient(colors: [Color(hex: 0x3B1A66, alpha: 0.9), Color(hex: 0x3B1A66, alpha: 0.5), .clear], center: .topLeading, startRadius: 0, endRadius: 170).frame(width: 190, height: 190)
+                        Text("\(i + 1)").font(.inter(46, .black)).foregroundColor(Color(hex: 0xC79BFF)).padding(.leading, 12).padding(.top, 2)
+                        MetaLine5(it: it).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 16)
+                    }.frame(width: 293, height: 437).clipShape(RoundedRectangle(cornerRadius: 6))
+                }.buttonStyle(Shrink5())
+            }
+        }
+    }
+}
+
+/// Sammlungs-Block (statt Marken-Kacheln): Chips, großer Name, Unterzeile, MEHR ANZEIGEN, Poster 165×246.
+struct Collections5: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @State private var sel = 0
+    private let all: [(g: String, t: String, line: String, c: UInt32)] = [
+        ("Action", "Action", "Explosionen, Verfolgungsjagden, Helden", 0x3A1010), ("Komödie", "Komödie", "Für die guten Lacher zwischendurch", 0x3A2A08),
+        ("Horror", "Horror", "Nichts für schwache Nerven", 0x1C0A2E), ("Animation", "Animation", "Gezeichnet, animiert, für die ganze Familie", 0x0A2A4A),
+    ]
+    var body: some View {
+        let c = all[min(sel, all.count - 1)]
+        let items = Array(store.web.all.filter { $0.genres.contains(c.g) && $0.soon == 0 }.sorted(by: byScore).prefix(20))
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(all.enumerated()), id: \.offset) { i, x in
+                        Button { sel = i } label: {
+                            Text(x.t.uppercased()).font(.inter(13, .bold)).tracking(1).foregroundColor(i == sel ? .white : V5.text2).padding(.horizontal, 16).frame(height: 38)
+                                .background(Capsule().fill(Color.white.opacity(i == sel ? 0.28 : 0.1)))
+                        }.buttonStyle(Shrink5())
+                    }
+                }.padding(.horizontal, 22)
+            }
+            Text(c.t).font(.inter(40, .heavy)).foregroundColor(.white).padding(.top, 30)
+            Text(c.line).font(.inter(15, .semibold)).foregroundColor(.white).padding(.top, 12)
+            Button { router.list("filme", g: c.g) } label: {
+                Text("MEHR ANZEIGEN").font(.inter(14, .bold)).tracking(1.4).foregroundColor(.white).padding(.horizontal, 20).frame(height: 42).glass5(Capsule())
+            }.buttonStyle(Shrink5()).padding(.top, 16).padding(.bottom, 28)
+            hrow { ForEach(items) { Poster5(it: $0, w: 165, h: 246, big: true) } }
+        }
+        .padding(.top, 14).padding(.bottom, 28)
+        .background(LinearGradient(colors: [Color(hex: c.c), V5.bg], startPoint: .top, endPoint: .bottom))
+        .padding(.top, 26)
+    }
+}
+
+// MARK: - Filme / Serien
+
+struct Grid5: View {
+    let kind: String
+    var g = ""
+    var s = ""
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @State private var sel = ""
+    @State private var picker = false
+    var body: some View {
+        let list = kind == "serien" ? store.web.series : store.web.films
+        let genres = Dictionary(grouping: list.flatMap(\.genres), by: { $0 }).filter { $0.value.count >= 3 }.keys.sorted()
+        let cur = sel.isEmpty ? (!g.isEmpty ? g : s == "neu" ? "Neu hinzugefügt" : s == "az" ? "A–Z" : "Empfehlungen") : sel
+        let items: [Item] = {
+            switch cur {
+            case "Empfehlungen": return list.filter { $0.soon == 0 }.sorted(by: byScore)
+            case "Neu hinzugefügt": return list.sorted(by: byAdded)
+            case "A–Z": return list.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
+            default: return list.filter { $0.genres.contains(cur) }.sorted(by: byScore)
+            }
+        }()
+        let w = (UIScreen.main.bounds.width - 44 - 20) / 3
+        ZStack(alignment: .top) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 56)
+                    Button { picker = true } label: {
+                        HStack(spacing: 6) { Text(cur).font(.inter(15, .medium)); Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold)) }
+                            .foregroundColor(.white).padding(.leading, 12).padding(.trailing, 10).frame(height: 36)
+                            .background(Capsule().fill(V5.chip)).overlay(Capsule().stroke(V5.chipLine))
+                    }.buttonStyle(Shrink5()).padding(.leading, 22).padding(.top, 6).padding(.bottom, 12)
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 10), count: 3), spacing: 10) {
+                        ForEach(items) { Poster5(it: $0, w: w, h: w * 187 / 125) }
+                    }.padding(.horizontal, 22)
+                    Color.clear.frame(height: 110)
+                }
+            }
+            TopBar5(title: kind == "serien" ? "Serien" : "Filme", back: { if router.path.isEmpty { router.switchTab("home") } else { router.path.removeLast() } },
+                    right: AnyView(Button { router.switchTab("downloads") } label: { Image(systemName: "arrow.down.square.fill").font(.system(size: 24)).foregroundColor(.white) }))
+        }
+        .background(V5.bg.ignoresSafeArea())
+        .overlay { if picker { Picker5(options: ["Empfehlungen", "Neu hinzugefügt", "A–Z"] + genres, sel: cur) { sel = $0; picker = false } close: { picker = false }.transition(.opacity) } }
+        .animation(.easeOut(duration: 0.2), value: picker)
+    }
+}
+
+/// Vollbild-Auswahl (IMG_0678): dunkel verschwommen, Einträge mittig, ✕ unten.
+struct Picker5: View {
+    let options: [String]; let sel: String; let pick: (String) -> Void; let close: () -> Void
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Rectangle().fill(.ultraThinMaterial).background(Color.black.opacity(0.6)).ignoresSafeArea().onTapGesture(perform: close)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(options, id: \.self) { o in
+                        Button { pick(o) } label: {
+                            Text(o).font(.inter(o == sel ? 17 : 16, o == sel ? .bold : .regular)).foregroundColor(o == sel ? .white : V5.text2).frame(maxWidth: .infinity).padding(.vertical, 16)
+                        }
+                    }
+                }.padding(.top, 160).padding(.bottom, 200)
+            }
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: 26, weight: .medium)).foregroundColor(.white).frame(width: 50, height: 50) }.padding(.bottom, 40)
+        }
+    }
+}
+#endif
