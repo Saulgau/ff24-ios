@@ -32,7 +32,7 @@ struct PlayerOverlay5: View {
             }
         }
     }
-    private func hideLockHint() { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation { lockHint = false } } }
+    private func hideLockHint() { mainAfter(2.5) { withAnimation { lockHint = false } } }
 
     private var main: some View {
         ZStack {
@@ -114,7 +114,7 @@ struct PlayerOverlay5: View {
     private func showFlash(_ d: Int) {
         flashN += 1; let n = flashN
         withAnimation(.easeOut(duration: 0.12)) { flash = d < 0 ? -1 : 1 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if n == flashN { withAnimation(.easeOut(duration: 0.25)) { flash = 0 } } }
+        mainAfter(0.7) { if n == flashN { withAnimation(.easeOut(duration: 0.25)) { flash = 0 } } }
     }
 
     private func rating(_ i: PlayInfo) -> some View {

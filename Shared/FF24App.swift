@@ -10,6 +10,11 @@ enum Route: Hashable {
     case mylist5, appsettings5, konto5        // 2026-12-26 v5-Unterseiten
 }
 
+/// verzögert auf dem Hauptthread ausführen (MainActor-sicher, statt DispatchQueue.main.asyncAfter)
+func mainAfter(_ s: Double, _ f: @escaping @MainActor () -> Void) {
+    Task { @MainActor in try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)); f() }
+}
+
 struct TextSheet: Identifiable { let id = UUID(); let title: String; let text: String }
 
 struct PickerSpec: Identifiable {
@@ -58,13 +63,13 @@ final class Router: ObservableObject {
         guard let r = play else { if shown != nil { closePlayer() }; return }
         guard smoothRotate else { shown = r; return }
         withAnimation(.easeIn(duration: 0.16)) { curtain = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+        mainAfter(0.16) {
             Orientation.landscape(true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+            mainAfter(0.42) {
                 guard self.play?.id == r.id else { self.curtain = false; return }
                 var t = Transaction(); t.disablesAnimations = true
                 withTransaction(t) { self.shown = r }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.curtain = false }
+                mainAfter(0.4) { self.curtain = false }
             }
         }
     }
@@ -75,7 +80,7 @@ final class Router: ObservableObject {
         withTransaction(t) { shown = nil }
         if play != nil { play = nil }
         Orientation.landscape(false)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { withAnimation(.easeOut(duration: 0.25)) { self.curtain = false } }
+        mainAfter(0.45) { withAnimation(.easeOut(duration: 0.25)) { self.curtain = false } }
     }
 
     func open(_ it: Item) { path.append(Route.title(it.key)) }
