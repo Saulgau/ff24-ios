@@ -534,7 +534,6 @@ struct AppSettings5: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @ObservedObject var dl = Downloads.shared
-    @AppStorage("ff24.trailerAuto") private var trailerAuto = true
     @AppStorage("ff24.snow") private var snow = true
     @State private var askDel = false
     var body: some View {
@@ -544,7 +543,6 @@ struct AppSettings5: View {
                     Color.clear.frame(height: 56)
                     section5("Video-Wiedergabe")
                     ToggleRow5(label: "Forced-Untertitel automatisch", on: $store.subtitlesDefault)
-                    ToggleRow5(label: "Trailer automatisch abspielen", on: $trailerAuto)
                     ToggleRow5(label: "Schnee im Dezember", on: $snow)
                     section5("Downloads")
                     ToggleRow5(label: "Nur über WLAN downloaden", on: $dl.wifiOnly)

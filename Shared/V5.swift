@@ -370,13 +370,12 @@ func hrow<C: View>(@ViewBuilder _ c: () -> C) -> some View {
     ScrollView(.horizontal, showsIndicators: false) { LazyHStack(alignment: .top, spacing: 10) { c() }.padding(.horizontal, 22) }
 }
 
-/// Titelkarten-Karussell: Karte (Breite − 56) × 520/384, Nachbarn am Rand, wechselt alle 7 s.
+/// Titelkarten-Karussell: Karte (Breite − 56) × 520/384, Nachbarn am Rand, blättert nur per Wischen.
 struct HeroPager5: View {
     let items: [Item]
     let sw: CGFloat
     @EnvironmentObject var router: Router
     @State private var idx = 0
-    let timer = Timer.publish(every: 7, on: .main, in: .common).autoconnect()
     var body: some View {
         let cw = sw - 56, ch = cw * 520 / 384
         ScrollViewReader { proxy in
@@ -399,7 +398,7 @@ struct HeroPager5: View {
                     }
                 }.padding(.horizontal, 28)
             }
-            .onReceive(timer) { _ in idx = (idx + 1) % max(items.count, 1); withAnimation(.easeInOut(duration: 0.5)) { proxy.scrollTo(idx, anchor: .center) } }
+            // Owner 2026-12-26: kein automatisches Weiterblättern – bewegt sich nur, wenn der Nutzer wischt
         }
         .frame(height: ch)
     }
