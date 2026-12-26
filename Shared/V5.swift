@@ -237,6 +237,32 @@ struct PhoneRoot5: View {
 }
 
 /// Untere Leiste (IMG_0654): 4 gefüllte Symbole ohne Text, Milchglas, aktiv weiß.
+/// Haus-Symbol wie Vorlage: weiches Dach, abgerundete Ecken, Tür als Aussparung (even-odd)
+struct House5: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let w = r.width, h = r.height, x = r.minX, y = r.minY
+        let rr = w * 0.12
+        // Außenform
+        p.move(to: CGPoint(x: x + w * 0.5, y: y + h * 0.02))
+        p.addQuadCurve(to: CGPoint(x: x + w * 0.42, y: y + h * 0.05), control: CGPoint(x: x + w * 0.46, y: y + h * 0.02))
+        p.addLine(to: CGPoint(x: x + w * 0.06, y: y + h * 0.36))
+        p.addQuadCurve(to: CGPoint(x: x, y: y + h * 0.47), control: CGPoint(x: x, y: y + h * 0.40))
+        p.addLine(to: CGPoint(x: x, y: y + h - rr))
+        p.addQuadCurve(to: CGPoint(x: x + rr, y: y + h), control: CGPoint(x: x, y: y + h))
+        p.addLine(to: CGPoint(x: x + w - rr, y: y + h))
+        p.addQuadCurve(to: CGPoint(x: x + w, y: y + h - rr), control: CGPoint(x: x + w, y: y + h))
+        p.addLine(to: CGPoint(x: x + w, y: y + h * 0.47))
+        p.addQuadCurve(to: CGPoint(x: x + w * 0.94, y: y + h * 0.36), control: CGPoint(x: x + w, y: y + h * 0.40))
+        p.addLine(to: CGPoint(x: x + w * 0.58, y: y + h * 0.05))
+        p.addQuadCurve(to: CGPoint(x: x + w * 0.5, y: y + h * 0.02), control: CGPoint(x: x + w * 0.54, y: y + h * 0.02))
+        p.closeSubpath()
+        // Tür
+        p.addRoundedRect(in: CGRect(x: x + w * 0.38, y: y + h * 0.58, width: w * 0.24, height: h * 0.42), cornerSize: CGSize(width: w * 0.06, height: w * 0.06))
+        return p
+    }
+}
+
 struct TabBar5: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
@@ -254,9 +280,14 @@ struct TabBar5: View {
         .background(ZStack { Rectangle().fill(.regularMaterial); V5.bg.opacity(0.4) }.ignoresSafeArea(edges: .bottom))
     }
     private func tab(_ r: String, _ ic: String, _ active: String) -> some View {
-        Button { router.switchTab(r) } label: {
-            Image(systemName: ic).font(.system(size: 22, weight: r == "suche" ? .bold : .regular)).foregroundColor(r == active ? .white : Color(hex: 0x8E8E93))
-                .frame(maxWidth: .infinity, minHeight: 54).contentShape(Rectangle())
+        let c = r == active ? Color.white : Color(hex: 0x8E8E93)
+        return Button { router.switchTab(r) } label: {
+            Group {
+                // Vorlage IMG_0654: Haus abgerundet ohne Schornstein, Tür ausgespart
+                if r == "home" { House5().fill(c, style: FillStyle(eoFill: true)).frame(width: 22, height: 21) }
+                else { Image(systemName: ic).font(.system(size: 22, weight: r == "suche" ? .bold : .regular)).foregroundColor(c) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 54).contentShape(Rectangle())
         }.buttonStyle(PressStyle())
     }
 }

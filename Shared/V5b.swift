@@ -141,7 +141,7 @@ struct Detail5: View {
 
     @ViewBuilder private func filmDl(_ it: Item) -> some View {
         let d = dl.item(it.id)
-        act(d?.state == "done" ? "checkmark" : (d != nil && d?.state != "failed") ? "arrow.down.circle" : "arrow.down.to.line", d?.state == "done" ? "HERUNTER-\nGELADEN" : "HERUNTER-\nLADEN", tint: d?.state == "done" ? V5.accent : .white) {
+        act(d?.state == "done" ? "checkmark" : (d != nil && d?.state != "failed") ? "arrow.down.circle" : "arrow.down.to.line.compact", d?.state == "done" ? "HERUNTER-\nGELADEN" : "HERUNTER-\nLADEN", tint: d?.state == "done" ? V5.accent : .white) {
             if store.user == nil { router.go(.login(register: false)); return }
             if let d, d.state == "done" { router.playDownload(d); return }
             if d == nil || d?.state == "failed" { Task { if let e = await dl.start(type: "f", id: it.id) { router.toast = e } else { router.toast = "Download gestartet" } } }
