@@ -147,6 +147,9 @@ struct PhoneHome4: View {
                     if kind != "filme" { Chip4P(label: "Serien", on: kind == "serien") { router.switchTab("serien") } }
                     if kind != "serien" { Chip4P(label: "Filme", on: kind == "filme") { router.switchTab("filme") } }
                     Chip4P(label: "Kategorien  ▾", on: false) { genres = true }
+                    // 2026-12-26 Owner/Ticket: komplette Listen (A–Z, mit Sortierung) wieder direkt erreichbar
+                    if kind != "serien" { Chip4P(label: "Alle Filme", on: false) { router.list("filme", s: "az") } }
+                    if kind != "filme" { Chip4P(label: "Alle Serien", on: false) { router.list("serien", s: "az") } }
                     Chip4P(label: kids.on ? "Kinder-Modus beenden" : "Kinder-Modus", on: false, kidsChip: true) { router.switchTab("kinder") }
                 }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 14)
             }

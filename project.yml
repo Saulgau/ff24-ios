@@ -10,8 +10,8 @@ options:
   developmentLanguage: de
 settings:
   base:
-    MARKETING_VERSION: "4.0.0"
-    CURRENT_PROJECT_VERSION: "34"
+    MARKETING_VERSION: "4.0.1"
+    CURRENT_PROJECT_VERSION: "35"
     SWIFT_VERSION: "5.9"
     DEVELOPMENT_TEAM: ""          # eigenes Apple-Team eintragen
     CODE_SIGN_STYLE: Automatic
