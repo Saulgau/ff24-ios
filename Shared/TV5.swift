@@ -23,7 +23,7 @@ enum TV5 {
     static let pw: CGFloat = 236
     static var ph: CGFloat { pw * 1.5 }
     static var on: Bool {
-        RemoteCfg.bool("ui.tv5", false) || ProcessInfo.processInfo.arguments.contains("-ff24screen")
+        RemoteCfg.bool("ui.tv5", true) || ProcessInfo.processInfo.arguments.contains("-ff24screen")
     }
 }
 
