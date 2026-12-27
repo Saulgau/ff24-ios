@@ -513,13 +513,13 @@ struct Dialog5: View {
         ZStack {
             Color.black.opacity(0.45).ignoresSafeArea().onTapGesture(perform: onCancel)
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.inter(16, .bold)).foregroundColor(.white)
-                Text(text).font(.inter(14)).foregroundColor(V5.text2).padding(.top, 6)
+                Text(title).font(.inter(19, .bold)).foregroundColor(.white)
+                Text(text).font(.inter(15)).foregroundColor(V5.text2).padding(.top, 6)
                 HStack(spacing: 10) {
-                    Button(action: onCancel) { Text(cancel).font(.inter(16, .medium)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 48).glass5(Capsule()) }.buttonStyle(Shrink5())
-                    Button(action: onOk) { Text(ok).font(.inter(16, .medium)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 48).glass5(Capsule()) }.buttonStyle(Shrink5())
+                    Button(action: onCancel) { Text(cancel).font(.inter(17, .medium)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 48).glass5(Capsule()) }.buttonStyle(Shrink5())
+                    Button(action: onOk) { Text(ok).font(.inter(17, .medium)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 48).glass5(Capsule()) }.buttonStyle(Shrink5())
                 }.padding(.top, 18)
-            }.padding(18).background(RoundedRectangle(cornerRadius: 26).fill(.ultraThinMaterial)).padding(.horizontal, 32)
+            }.padding(20).background(RoundedRectangle(cornerRadius: 28).fill(.ultraThinMaterial)).padding(.horizontal, 32)
         }
     }
 }
@@ -831,6 +831,8 @@ struct Login5: View {
     @State private var code = ""
     @State private var err: String? = nil
     @State private var busy = false
+    @State private var showPass = false
+    @State private var moreInfo = false
 
     var body: some View {
         ZStack {
@@ -838,21 +840,22 @@ struct Login5: View {
             else { sheet.transition(.move(edge: .trailing)) }
         }
         .animation(.easeInOut(duration: 0.3), value: step)
-        .onAppear { register = register0; if register0 { step = 1 } }
+        // aus Konto/Route geöffnet (kein onSkip): wie Disney+ direkt E-Mail, Startseite nur beim ersten App-Start
+        .onAppear { register = register0; if register0 || onSkip == nil { step = 1 } }
         .onChange(of: store.user?.id) { id in if id != nil { if let onDone { onDone() } else if !router.path.isEmpty { router.path.removeLast() } } }
     }
 
     private var welcome: some View {
-        let posters = Array(store.web.all.filter { !$0.pc.isEmpty && !$0.logo.isEmpty && !$0.doku }.sorted(by: byScore).prefix(12))
-        let w = (V5.sw - 12 - 18) / 4
+        let posters = Array(store.web.all.filter { !$0.pc.isEmpty && !$0.logo.isEmpty && !$0.doku }.sorted(by: byScore).prefix(20))
+        let w = (V5.sw - 12 - 24) / 5
         return ZStack(alignment: .bottom) {
             V5.bg.ignoresSafeArea()
-            VStack(spacing: 6) {
-                ForEach(0..<3, id: \.self) { r in
-                    HStack(spacing: 6) { ForEach(Array(posters.dropFirst(r * 4).prefix(4))) { Poster5(it: $0, w: w).allowsHitTesting(false) } }
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(0..<5, id: \.self) { c in
+                    VStack(spacing: 6) { ForEach(Array(posters.dropFirst(c * 4).prefix(4))) { Poster5(it: $0, w: w).allowsHitTesting(false) } }
+                        .offset(y: c % 2 == 0 ? -w * 0.55 : 0)
                 }
-                Spacer()
-            }.padding(.horizontal, 6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }.padding(.horizontal, 6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).clipped()
             LinearGradient(stops: [.init(color: V5.bg.opacity(0.15), location: 0), .init(color: V5.bg.opacity(0.5), location: 0.32), .init(color: V5.bg, location: 0.5)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             VStack(spacing: 0) {
                 HStack(spacing: 12) { BrandMark(size: 54); Text("FilmFrei24").font(.inter(40, .heavy)).foregroundColor(.white) }
@@ -872,7 +875,7 @@ struct Login5: View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 10) { BrandMark(size: 34); Text("FilmFrei24").font(.inter(26, .heavy)).foregroundColor(.white) }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                BackCircle5 { err = nil; step = step == 3 ? 1 : step - 1 }.padding(.leading, 16).padding(.top, 10)
+                BackCircle5 { err = nil; if step == 1 && onSkip == nil { if !router.path.isEmpty { router.path.removeLast() } } else { step = step == 3 ? 1 : step - 1 } }.padding(.leading, 16).padding(.top, 10)
             }.frame(height: 150)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -888,15 +891,26 @@ struct Login5: View {
                         if !register { outline("Mit Code per E-Mail anmelden") { Task { await requestCode() } } }
                         link(register ? "Du hast schon ein Konto? Einloggen" : "Noch kein Konto? Kostenlos registrieren") { register.toggle(); err = nil }.padding(.top, 18)
                         link("Mit Google fortfahren") { router.googleLogin() }.padding(.top, 12)
+                        Rectangle().fill(Color(hex: 0xD6D6DB)).frame(height: 1).padding(.top, 26)
+                        infoText.padding(.top, 22)
                     case 2:
                         h(register ? "Passwort festlegen" : "Passwort eingeben")
-                        p((register ? "Lege ein Passwort für dein Konto fest:\n" : "Logge dich mit deinem FilmFrei24-Konto ein:\n") + email)
-                        link("bearbeiten") { step = 1 }.padding(.top, 2)
+                        p(register ? "Lege ein Passwort für dein FilmFrei24-Konto fest:" : "Logge dich mit deinem FilmFrei24-Konto unter Verwendung deiner E-Mail-Adresse ein:")
+                        Button { err = nil; step = 1 } label: {
+                            (Text(email).font(.inter(14, .bold)).foregroundColor(Color(hex: 0x1B1B1F)) + Text(" (bearbeiten)").font(.inter(14, .medium)).foregroundColor(Color(hex: 0x6D28D9))).multilineTextAlignment(.leading)
+                        }.padding(.top, 4)
                         field("Passwort", $pass, secure: true)
                         Text("(Groß- und Kleinschreibung beachten)").font(.inter(11)).foregroundColor(Color(hex: 0x6B6B73)).padding(.top, 6)
                         errView
                         black(busy ? "Bitte warten …" : register ? "Konto erstellen" : "Einloggen") { Task { await submit() } }
-                        if !register { link("Ohne Passwort: Lass dir einen Einmalcode senden") { Task { await requestCode() } }.padding(.top, 18) }
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button { withAnimation(.easeInOut(duration: 0.25)) { moreInfo.toggle() } } label: {
+                                HStack(spacing: 8) { Text("Weitere Infos zum FilmFrei24-Konto").font(.inter(14, .medium)); Image(systemName: moreInfo ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.system(size: 9)) }.foregroundColor(Color(hex: 0x6D28D9))
+                            }
+                            if moreInfo { infoText.padding(.top, 14).padding(.bottom, 8) }
+                        }.padding(.vertical, moreInfo ? 16 : 0).padding(.horizontal, moreInfo ? 16 : 0)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0xF1F1F4)).opacity(moreInfo ? 1 : 0)).padding(.horizontal, moreInfo ? -16 : 0).padding(.top, 18)
+                        if !register { link("Probleme beim Einloggen? Lass dir einen Einmalcode senden") { Task { await requestCode() } }.padding(.top, 18) }
                         if !register { link("Passwort vergessen?") { router.go(.forgot) }.padding(.top, 12) }
                     default:
                         h("Einmalcode eingeben")
@@ -914,12 +928,35 @@ struct Login5: View {
             .clipShape(UnevenRoundedTop(r: 22))
         }
         .background(LinearGradient(colors: [Color(hex: 0x14102A), Color(hex: 0x221447)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .overlay { errSheet }
+        .animation(.easeOut(duration: 0.25), value: err)
+    }
+
+    private var infoText: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Ein Konto für alle Geräte").font(.inter(15, .semibold)).foregroundColor(Color(hex: 0x4A4A52))
+            Text("Mit deinem FilmFrei24-Konto meldest du dich auf iPhone, iPad, Apple TV, Android und im Browser an – Meine Liste und Weiterschauen sind überall gleich.").font(.inter(13)).foregroundColor(Color(hex: 0x6B6B73)).lineSpacing(4)
+        }
+    }
+
+    @ViewBuilder private var errSheet: some View {
+        if let e = err {
+            ZStack(alignment: .bottom) {
+                Color.black.opacity(0.45).ignoresSafeArea().onTapGesture { err = nil }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(e.contains("E-Mail und Passwort") || e.contains("fehlgeschlagen") ? "Einloggen nicht möglich" : "Bitte prüfen").font(.inter(24, .semibold)).foregroundColor(Color(hex: 0x1B1B1F))
+                    Text(e).font(.inter(15)).foregroundColor(Color(hex: 0x3A3A40)).padding(.top, 12)
+                    black("Erneut versuchen") { err = nil }.padding(.top, 8).padding(.bottom, 10)
+                }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+                .background(UnevenRoundedTop(r: 22).fill(Color.white).ignoresSafeArea(edges: .bottom))
+            }.transition(.opacity)
+        }
     }
 
     private func h(_ t: String) -> some View { Text(t).font(.inter(26, .semibold)).foregroundColor(Color(hex: 0x1B1B1F)).padding(.top, 26) }
     private func p(_ t: String) -> some View { Text(t).font(.inter(14)).foregroundColor(Color(hex: 0x3A3A40)).padding(.top, 12) }
     private func link(_ t: String, _ a: @escaping () -> Void) -> some View { Button(action: a) { Text(t).font(.inter(14, .medium)).foregroundColor(Color(hex: 0x6D28D9)) } }
-    @ViewBuilder private var errView: some View { if let err { Text(err).font(.inter(13, .medium)).foregroundColor(Color(hex: 0xD12F3A)).padding(.top, 8) } }
+    private var errView: some View { EmptyView() }
     private func black(_ t: String, _ a: @escaping () -> Void) -> some View {
         Button(action: a) { Text(t).font(.inter(15, .semibold)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 48).background(Capsule().fill(Color(hex: 0x0B0B0F))) }.buttonStyle(Shrink5()).padding(.top, 20)
     }
@@ -927,11 +964,21 @@ struct Login5: View {
         Button(action: a) { Text(t).font(.inter(15, .semibold)).foregroundColor(.black).frame(maxWidth: .infinity).frame(height: 48).overlay(Capsule().stroke(Color(hex: 0x0B0B0F), lineWidth: 1)) }.buttonStyle(Shrink5()).padding(.top, 12)
     }
     private func field(_ hint: String, _ b: Binding<String>, secure: Bool, kb: UIKeyboardType = .default) -> some View {
-        Group {
-            if secure { SecureField("", text: b, prompt: Text(hint).foregroundColor(Color(hex: 0x6B6B73))) }
-            else { TextField("", text: b, prompt: Text(hint).foregroundColor(Color(hex: 0x6B6B73))).keyboardType(kb).textInputAutocapitalization(.never).autocorrectionDisabled() }
+        let up = !b.wrappedValue.isEmpty || secure
+        return HStack(spacing: 10) {
+            ZStack(alignment: .leading) {
+                Text(hint).font(.inter(up ? 12 : 15)).foregroundColor(Color(hex: 0x6B6B73)).offset(y: up ? -15 : 0).allowsHitTesting(false)
+                Group {
+                    if secure && !showPass { SecureField("", text: b) }
+                    else { TextField("", text: b).keyboardType(kb).textInputAutocapitalization(.never).autocorrectionDisabled() }
+                }.font(.inter(15)).foregroundColor(.black).offset(y: up ? 8 : 0)
+            }
+            if secure {
+                Button { showPass.toggle() } label: { Image(systemName: showPass ? "eye" : "eye.slash").font(.system(size: 18)).foregroundColor(Color(hex: 0x6B6B73)) }
+            }
         }
-        .font(.inter(15)).foregroundColor(.black).padding(.horizontal, 16).frame(height: 58).background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0xEDEDF0))).padding(.top, 22)
+        .animation(.easeOut(duration: 0.15), value: up)
+        .padding(.horizontal, 16).frame(height: 62).background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0xEDEDF0))).padding(.top, 22)
     }
 
     private func submit() async {
@@ -971,9 +1018,9 @@ struct CodeBoxes5: View {
         ZStack {
             TextField("", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode).focused($f).opacity(0.01)
                 .onChange(of: code) { v in let d = String(v.filter(\.isNumber).prefix(6)); if d != v { code = d }; if d.count == 6 { done() } }
-            HStack(spacing: 10) {
+            HStack(spacing: 14) {
                 ForEach(0..<6, id: \.self) { i in
-                    Text(i < code.count ? String(Array(code)[i]) : "").font(.inter(22, .semibold)).foregroundColor(.black).frame(maxWidth: .infinity).frame(height: 52).background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0xEDEDF0)))
+                    Text(i < code.count ? String(Array(code)[i]) : "").font(.inter(22, .semibold)).foregroundColor(.black).frame(maxWidth: .infinity).frame(height: 62).background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0xEDEDF0)))
                 }
             }.contentShape(Rectangle()).onTapGesture { f = true }
         }.onAppear { f = true }
