@@ -51,7 +51,8 @@ struct PlayerView: View {
                     // 2026-12-26 Owner: Handy-Player v5 (Vorlage); iPad/alt per app-config ui.v5 = false
                     if RemoteCfg.bool("ui.v5", true) && !L.tv { PlayerOverlay5(m: m) } else { PlayerOverlay(m: m, L: L, onReport: { m.pauseNow(); report = true }) }
                     #else
-                    PlayerOverlay(m: m, L: L, onReport: { m.pauseNow(); report = true })
+                    // 2026-12-27 Owner: Apple TV im neuen Look bekommt den neuen Player (wie iPhone, ohne Sperren)
+                    if TV5.on { PlayerOverlay5TV(m: m, L: L) } else { PlayerOverlay(m: m, L: L, onReport: { m.pauseNow(); report = true }) }
                     #endif
                     if let e = m.error {
                         VStack(spacing: 16) {

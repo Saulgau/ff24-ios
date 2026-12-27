@@ -185,7 +185,7 @@ struct Poster5TV: View {
 }
 
 /// Disney+ auf dem Fernseher: Hochformat-Poster; bleibt man 3 s darauf, wird die Karte breit (Querbild, Logo unten
-/// links, Jahr/Genre) und der Trailer läuft darin. Höhe bleibt gleich, die Reihe schiebt sich weich zur Seite.
+/// links, Jahr/Genre). 2026-12-27 Owner: kein Trailer in der Karte – Trailer nur oben im Titelbild. Höhe bleibt gleich, die Reihe schiebt sich weich zur Seite.
 struct Expand5TV: View {
     let it: Item
     let wide: Bool
@@ -196,7 +196,6 @@ struct Expand5TV: View {
             if wide {
                 TV5.card
                 Img(url: it.bc.isEmpty ? (it.hero.isEmpty ? it.card : it.hero) : it.bc, fallback: it.card)
-                Trailer4(url: it.isSeries ? nil : store.web.trailers[it.id], active: true, delay: 0.5)
                 LinearGradient(stops: [.init(color: .clear, location: 0.4), .init(color: .black.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 8) {
                     LogoOrTitle(it: it, size: 30 / FF.scale, align: .bottomLeading).frame(width: h * 16 / 9 * 0.48, height: h * 0.26, alignment: .bottomLeading)
@@ -424,7 +423,7 @@ struct Home5TV: View {
     @FocusState private var focus: String?
     @State private var heroes: [Item] = []
     @State private var heroIdx = 0
-    @State private var bgItem: Item?
+    @State private var cardX: CGFloat = 0     // linke Kante der fokussierten Karte (global) – für „nie abgeschnitten“
     @State private var activeRow: String?
     @State private var last: String?
     @State private var initialFocus = false
@@ -441,7 +440,8 @@ struct Home5TV: View {
         let hero = heroes.isEmpty ? nil : heroes[min(heroIdx, heroes.count - 1)]
         let rows = rows5()
         ZStack(alignment: .topLeading) {
-            Backdrop5TV(it: activeRow == nil ? hero : (bgItem ?? hero), dim: activeRow != nil,
+            // 2026-12-27 Owner: Hintergrund wechselt nicht mehr mit jeder Karte – nur das zufällige Titelbild oben
+            Backdrop5TV(it: hero, dim: activeRow != nil,
                         trailer: hero.flatMap { $0.isSeries ? nil : store.web.trailers[$0.id] }, playing: focus?.hasPrefix("hero.") ?? false).ignoresSafeArea()
             ScrollViewReader { sp in
                 ScrollView(.vertical, showsIndicators: false) {
@@ -475,9 +475,9 @@ struct Home5TV: View {
                     }
                     let p = f.components(separatedBy: "|")
                     guard p.count == 2 else { return }
-                    bgItem = store.web.by[p[1]]
                     armWide(f, row: p[0])
                     if activeRow != p[0] {
+                        if activeRow == nil { Trailer4Bus.stopAll() }   // Titelbild-Trailer endet, sobald man in die Reihen geht
                         activeRow = p[0]
                         withAnimation(.easeInOut(duration: 0.35)) { sp.scrollTo(p[0], anchor: UnitPoint(x: 0, y: 0.32)) }
                     }
@@ -558,12 +558,27 @@ struct Home5TV: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(r.title).font(.tv(32, .semibold)).foregroundColor(activeRow == r.id ? .white : Color(hex: 0xE6E6E6)).lineLimit(1)
                 .padding(.leading, TV5.side)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 30) {
-                    ForEach(Array(r.items.enumerated()), id: \.element.key) { i, it in card(r, i, it) }
+            GeometryReader { g in
+                let vw = g.size.width, vx = g.frame(in: .global).minX
+                ScrollViewReader { rp in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 30) {
+                            ForEach(Array(r.items.enumerated()), id: \.element.key) { i, it in card(r, i, it) }
+                        }
+                        .padding(.horizontal, TV5.side).padding(.vertical, 34)
+                    }
+                    // 2026-12-27 Owner: breite Karte darf nie abgeschnitten sein – ragt sie rechts raus, rutscht die Reihe mit
+                    .onChange(of: wide) { w in
+                        guard let w, w.hasPrefix(r.id + "|") else { return }
+                        let ww = TV5.ph * 16 / 9
+                        let room = vw - TV5.side - ww            // gewünschte linke Kante, damit die Karte ganz reinpasst
+                        guard cardX - vx > room, vw > ww else { return }
+                        let a = room / (vw - ww)
+                        withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) { rp.scrollTo(String(w.dropFirst(r.id.count + 1)), anchor: UnitPoint(x: a, y: 0.5)) }
+                    }
                 }
-                .padding(.horizontal, TV5.side).padding(.vertical, 34)
             }
+            .frame(height: (r.kind == "cont" ? 236 : TV5.ph) + 68)
             .focusSection()
         }
     }
@@ -584,11 +599,19 @@ struct Home5TV: View {
                 Button { router.open(it) } label: { Expand5TV(it: it, wide: wide == fk) }
                     .buttonStyle(Lift5()).focused($focus, equals: fk).zIndex(1)
                     .contextMenu { Menu4Items(it: it) }
+                    .background(focus == fk ? xProbe : nil)
             }
         default:
             Button { router.open(it) } label: { Expand5TV(it: it, wide: wide == fk) }
                 .buttonStyle(Lift5()).focused($focus, equals: fk)
                 .contextMenu { Menu4Items(it: it) }
+                .background(focus == fk ? xProbe : nil)
+        }
+    }
+    private var xProbe: some View {
+        GeometryReader { g in
+            Color.clear.onAppear { cardX = g.frame(in: .global).minX }
+                .onChange(of: g.frame(in: .global).minX) { x in cardX = x }
         }
     }
 

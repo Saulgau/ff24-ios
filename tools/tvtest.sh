@@ -29,10 +29,11 @@ run none; sleep 18; shot start
 key $R 1; shot hero-rechts
 key $D 1 1.5; shot reihe1
 sleep 4; shot reihe1-breit
-sleep 8; shot reihe1-trailer
+sleep 8; shot reihe1-kein-trailer
 key $R 2 1; shot reihe1-rechts2
 sleep 4; shot reihe1-rechts2-breit
-key $D 1 1.5; shot reihe2
+key $R 6 0.7; sleep 4; shot rand-karte-breit
+key $L 8 0.4; key $D 1 1.5; shot reihe2
 key $D 1 1.5; shot reihe3
 key $U 3 1; shot zurueck-oben
 # 2) Leiste links (Betreten → aktueller Punkt „Startseite“)
@@ -58,6 +59,10 @@ key $BACK 1 3; shot zur-startseite
 key $U 3 1; shot titelbild
 key $OK 1 14; shot player-laeuft
 key $OK 1 2; shot player-pause
+key $U 1 1; shot player-oben-zurueck
+key $R 1 1; shot player-oben-rechts
+key $D 1 1; shot player-play
+key $D 1 1; shot player-leiste
 key $R 1 2; shot player-steuerung
 key $OK 1 3; shot player-weiter
 key $BACK 1 4; shot player-zu
@@ -68,6 +73,7 @@ key $D 1 1.5; shot serie-staffeln
 key $D 1 1.5; shot serie-folgen
 key $R 2 1; shot serie-folgen-rechts
 key $OK 1 14; shot serie-folge-player
+key $D 1 1.5; shot serie-player-pille
 key $BACK 1 4; shot serie-player-zu
 key $BACK 1 2; key $BACK 1 3; shot serie-zurueck
 # 6) Suche
