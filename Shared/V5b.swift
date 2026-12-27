@@ -840,7 +840,8 @@ struct Login5: View {
             else { sheet.transition(.move(edge: .trailing)) }
         }
         .animation(.easeInOut(duration: 0.3), value: step)
-        .onAppear { register = register0; if register0 { step = 1 } }
+        // aus Konto/Route geöffnet (kein onSkip): wie Disney+ direkt E-Mail, Startseite nur beim ersten App-Start
+        .onAppear { register = register0; if register0 || onSkip == nil { step = 1 } }
         .onChange(of: store.user?.id) { id in if id != nil { if let onDone { onDone() } else if !router.path.isEmpty { router.path.removeLast() } } }
     }
 
@@ -874,7 +875,7 @@ struct Login5: View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 10) { BrandMark(size: 34); Text("FilmFrei24").font(.inter(26, .heavy)).foregroundColor(.white) }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                BackCircle5 { err = nil; step = step == 3 ? 1 : step - 1 }.padding(.leading, 16).padding(.top, 10)
+                BackCircle5 { err = nil; if step == 1 && onSkip == nil { if !router.path.isEmpty { router.path.removeLast() } } else { step = step == 3 ? 1 : step - 1 } }.padding(.leading, 16).padding(.top, 10)
             }.frame(height: 150)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
