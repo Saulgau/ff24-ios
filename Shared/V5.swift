@@ -574,7 +574,7 @@ struct ContRow5: View {
                     Button { router.playItem(it) } label: {
                         ZStack(alignment: .trailing) {
                             V5.card
-                            LandArt5(it: it, tag: nil, centered: true)
+                            ContArt5(it: it, p: p)   // Owner 2026-12-27: Logo unten links; Serien: Bild der aktuellen Folge
                             Image(systemName: "play.fill").font(.system(size: 16)).foregroundColor(.black).frame(width: 38, height: 38).background(Circle().fill(Color.white)).padding(.trailing, 12).offset(y: 6)
                         }.frame(width: 253, height: 142).clipShape(RoundedRectangle(cornerRadius: 6))
                     }.buttonStyle(Shrink5())
@@ -606,6 +606,30 @@ func left5(_ it: Item, _ p: WatchProgress) -> String {
 
 /// Querkarte (Owner 2026-12-26): textloses Querbild (bc) + Logo immer unten links, „Neu“ direkt darunter.
 /// Ohne bc das normale Querbild OHNE zusätzliches Logo (Titel ist dort schon im Bild) – nie doppelt.
+/// Weiterschauen-Bild: Serien zeigen das Bild der Folge, bei der man gerade ist (Owner 2026-12-27), Logo unten links
+struct ContArt5: View {
+    let it: Item
+    let p: WatchProgress
+    @EnvironmentObject var store: Store
+    @State private var thumb = ""
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if !thumb.isEmpty {
+                Img(url: thumb, fallback: it.bc.isEmpty ? it.card : it.bc)
+                LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.6)], startPoint: .bottomLeading, endPoint: .topTrailing)
+                LogoOrTitle(it: it, size: 15, align: .bottomLeading).frame(width: 110, height: 40).padding(.leading, 12).padding(.bottom, 10)
+            } else {
+                LandArt5(it: it, tag: nil)
+            }
+        }
+        .task(id: "\(it.key)|\(p.season ?? 0)|\(p.episode ?? 0)") {
+            guard it.isSeries, let sn = p.season, let en = p.episode else { return }
+            let ss = await store.seasons(it.id)
+            thumb = ss.first(where: { $0.n == sn })?.episodes.first(where: { $0.n == en })?.thumb ?? ""
+        }
+    }
+}
+
 struct LandArt5: View {
     let it: Item
     /// Owner: nirgends Bild mit eingedrucktem Titel – textloses Querbild, sonst textloses Poster (Ausschnitt), immer mit Logo
