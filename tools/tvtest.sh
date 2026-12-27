@@ -73,6 +73,10 @@ key $BACK 1 2; key $BACK 1 3; shot serie-zurueck
 # 6) Suche
 run suche; sleep 15; shot suche
 key $D 1 1.5; shot suche-raster
+# 7) Profil (im Simulator abgemeldet → Anmelden/Konto erstellen)
+run konto; sleep 12; shot profil
+key $R 1; shot profil-rechts
+key $L 3 0.8; shot profil-leiste
 sleep 2
 kill -INT $VID; for i in $(seq 30); do kill -0 $VID 2>/dev/null || break; sleep 1; done; ls -la shots/tvtest.mp4
 xcrun simctl shutdown "$DEV"; xcrun simctl delete "$DEV"

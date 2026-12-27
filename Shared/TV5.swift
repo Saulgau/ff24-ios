@@ -301,7 +301,7 @@ struct TV5Root: View {
         case "merkliste": Home5TV(kind: "merkliste")
         case "suche": Search5TV()
         case "kinder": KidsView().padding(.top, 40)
-        case "konto": AccountView().padding(.top, 40)
+        case "konto": Profile5TV()
         case "support": SupportView().padding(.top, 40)
         default: Home5TV(kind: "home")
         }
@@ -662,6 +662,97 @@ struct Search5TV: View {
         }
         .background(TV5.bg.ignoresSafeArea())
         .onAppear { mainAfter(0.5) { if focus == nil { focus = "feld" } } }
+    }
+}
+
+// MARK: - Profil (Disney+-Look: großer Avatar + Name, Knöpfe, darunter Weiterschauen / Meine Liste als Reihen)
+
+struct Profile5TV: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @FocusState private var focus: String?
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                if let u = store.user { head(u) } else { guest }
+                if store.user != nil {
+                    let cont = store.contItems
+                    rowTitle("Weiterschauen")
+                    if cont.isEmpty { empty("Was du anfängst, findest du hier auf allen Geräten wieder.") }
+                    else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 34) {
+                                ForEach(Array(cont.prefix(30)), id: \.0.key) { it, p in
+                                    Button { router.playItem(it) } label: { Cont5TV(it: it, pct: p.pct) }
+                                        .buttonStyle(Lift5(radius: 10)).focused($focus, equals: "c|" + it.key)
+                                        .contextMenu { Menu4Items(it: it, cont: true) }
+                                }
+                            }.padding(.horizontal, TV5.side).padding(.vertical, 34)
+                        }.focusSection()
+                    }
+                    let wl = store.wlItems
+                    rowTitle("Meine Liste")
+                    if wl.isEmpty { empty("Halte OK auf einem Titel gedrückt und wähle „Zu Meine Liste“.") }
+                    else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 30) {
+                                ForEach(wl) { it in
+                                    Button { router.open(it) } label: { Poster5TV(it: it) }
+                                        .buttonStyle(Lift5()).focused($focus, equals: "l|" + it.key)
+                                        .contextMenu { Menu4Items(it: it) }
+                                }
+                            }.padding(.horizontal, TV5.side).padding(.vertical, 34)
+                        }.focusSection()
+                    }
+                }
+                Color.clear.frame(height: 200)
+            }
+        }
+        .background(TV5.bg.ignoresSafeArea())
+        .onAppear { mainAfter(0.4) { if focus == nil { focus = store.user == nil ? "login" : "settings" } } }
+    }
+
+    private func head(_ u: User) -> some View {
+        HStack(alignment: .center, spacing: 48) {
+            Avatar(user: u, size: 190)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(u.name).font(.tv(58, .heavy)).foregroundColor(.white).lineLimit(1)
+                if let ic = ["admin": "Admin", "team": "Team", "member": "Unterstützer"][u.tier] {
+                    Text(ic + (u.tier == "member" && !u.until.isEmpty ? " · bis \(u.until)" : "")).font(.tv(24, .semibold)).foregroundColor(TV5.accent).padding(.top, 10)
+                }
+                HStack(spacing: 26) {
+                    Button { router.go(.settings) } label: { Label("EINSTELLUNGEN", systemImage: "gearshape.fill") }
+                        .buttonStyle(Pill5TV(primary: true)).focused($focus, equals: "settings")
+                    Button { Task { await store.logout() } } label: { Text("ABMELDEN") }
+                        .buttonStyle(Pill5TV()).focused($focus, equals: "logout")
+                }.padding(.top, 34).focusSection()
+            }
+        }
+        .padding(.horizontal, TV5.side).padding(.top, 90).padding(.bottom, 30)
+    }
+
+    private var guest: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BrandMark(size: 90)
+            Text("Willkommen bei FilmFrei24").font(.tv(58, .heavy)).foregroundColor(.white).padding(.top, 30)
+            Text("Melde dich an, um auf allen Geräten weiterzuschauen und deine Liste zu sehen.")
+                .font(.tv(28)).foregroundColor(TV5.text2).padding(.top, 14)
+            HStack(spacing: 26) {
+                Button { router.go(.login(register: false)) } label: { Text("ANMELDEN") }
+                    .buttonStyle(Pill5TV(primary: true)).focused($focus, equals: "login")
+                Button { router.go(.login(register: true)) } label: { Text("KONTO ERSTELLEN") }
+                    .buttonStyle(Pill5TV()).focused($focus, equals: "register")
+            }.padding(.top, 44).focusSection()
+        }
+        .padding(.horizontal, TV5.side).padding(.top, 140)
+    }
+
+    private func rowTitle(_ t: String) -> some View {
+        Text(t).font(.tv(32, .semibold)).foregroundColor(.white).padding(.leading, TV5.side).padding(.top, 40)
+    }
+    private func empty(_ t: String) -> some View {
+        Text(t).font(.tv(26)).foregroundColor(TV5.text2).padding(.leading, TV5.side).padding(.top, 16)
     }
 }
 
