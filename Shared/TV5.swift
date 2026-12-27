@@ -129,6 +129,7 @@ struct Tab5TV: ButtonStyle {
                     .background(Capsule().fill(focused ? Color.white : Color.clear))
                 Capsule().fill(selected && !focused ? TV5.accent : Color.clear).frame(height: 4).padding(.horizontal, 26)
             }
+            .fixedSize()
             .animation(.easeOut(duration: 0.15), value: focused)
         }
     }
@@ -242,7 +243,7 @@ struct Backdrop5TV: View {
             ZStack(alignment: .topTrailing) {
                 TV5.bg
                 if let it {
-                    Img(url: it.hero.isEmpty ? it.card : it.hero, fallback: it.card)
+                    Img(url: !it.bc.isEmpty ? it.bc : (it.hero.isEmpty ? it.card : it.hero), fallback: it.hero.isEmpty ? it.card : it.hero)
                         .frame(width: w, height: h).clipped()
                         .mask(
                             LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.35)], startPoint: .leading, endPoint: .trailing)
@@ -327,6 +328,10 @@ struct TV5Shell<Content: View>: View {
             railView
         }
         .background(TV5.bg.ignoresSafeArea())
+        .onAppear {
+            // tvOS gibt beim Start dem obersten linken Element (Leiste) den Fokus – Seite soll ihn haben (Titelbild/ABSPIELEN)
+            mainAfter(0.35) { if rail != nil { rail = nil; back += 1 } }
+        }
     }
 
     private var railView: some View {
@@ -344,9 +349,11 @@ struct TV5Shell<Content: View>: View {
         .padding(.vertical, 44).padding(.horizontal, 20)
         .frame(width: open ? TV5.railOpen : TV5.rail, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
+        // offen: deckend hinter den Beschriftungen, rechts weich auslaufend (nichts scheint durch die Schrift)
         .background(
-            LinearGradient(colors: [TV5.bg.opacity(open ? 0.98 : 0.0), TV5.bg.opacity(open ? 0.92 : 0.0)], startPoint: .leading, endPoint: .trailing)
-                .frame(width: open ? 700 : TV5.rail).ignoresSafeArea(), alignment: .leading
+            LinearGradient(stops: [.init(color: TV5.bg, location: 0), .init(color: TV5.bg, location: 0.5), .init(color: TV5.bg.opacity(0), location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: 820).opacity(open ? 1 : 0).ignoresSafeArea(), alignment: .leading
         )
         .animation(.easeOut(duration: 0.2), value: open)
         .focusSection()
@@ -616,6 +623,7 @@ struct Search5TV: View {
             }
         }
         .background(TV5.bg.ignoresSafeArea())
+        .onAppear { mainAfter(0.5) { if focus == nil { focus = "feld" } } }
     }
 }
 
