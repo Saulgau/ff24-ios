@@ -424,6 +424,8 @@ struct Home5TV: View {
     @State private var heroes: [Item] = []
     @State private var heroIdx = 0
     @State private var cardX: CGFloat = 0     // linke Kante der fokussierten Karte (global) – für „nie abgeschnitten“
+    @State private var shift: CGFloat = 0
+    @State private var shiftRow: String?
     @State private var activeRow: String?
     @State private var last: String?
     @State private var initialFocus = false
@@ -467,7 +469,7 @@ struct Home5TV: View {
                 .onChange(of: focus) { f in
                     guard let f else { return }
                     last = f
-                    if wide != nil && wide != f { withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { wide = nil } }
+                    if wide != nil && wide != f { withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { wide = nil; shift = 0; shiftRow = nil } }
                     if f.hasPrefix("hero.") {
                         wideTask?.cancel()
                         if activeRow != nil { activeRow = nil; withAnimation(.easeInOut(duration: 0.35)) { sp.scrollTo("hero", anchor: .top) } }
@@ -497,7 +499,11 @@ struct Home5TV: View {
         wideTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled, focus == f else { return }
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) { wide = f }
+            let over = cardX + TV5.ph * 16 / 9 - (UIScreen.main.bounds.width - TV5.side)
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) {
+                wide = f
+                if over > 0 { shift = over; shiftRow = row } else { shift = 0; shiftRow = nil }
+            }
         }
     }
 
@@ -558,27 +564,14 @@ struct Home5TV: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(r.title).font(.tv(32, .semibold)).foregroundColor(activeRow == r.id ? .white : Color(hex: 0xE6E6E6)).lineLimit(1)
                 .padding(.leading, TV5.side)
-            GeometryReader { g in
-                let vw = g.size.width, vx = g.frame(in: .global).minX
-                ScrollViewReader { rp in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 30) {
-                            ForEach(Array(r.items.enumerated()), id: \.element.key) { i, it in card(r, i, it) }
-                        }
-                        .padding(.horizontal, TV5.side).padding(.vertical, 34)
-                    }
-                    // 2026-12-27 Owner: breite Karte darf nie abgeschnitten sein – ragt sie rechts raus, rutscht die Reihe mit
-                    .onChange(of: wide) { w in
-                        guard let w, w.hasPrefix(r.id + "|") else { return }
-                        let ww = TV5.ph * 16 / 9
-                        let room = vw - TV5.side - ww            // gewünschte linke Kante, damit die Karte ganz reinpasst
-                        guard cardX - vx > room, vw > ww else { return }
-                        let a = room / (vw - ww)
-                        withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) { rp.scrollTo(String(w.dropFirst(r.id.count + 1)), anchor: UnitPoint(x: a, y: 0.5)) }
-                    }
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 30) {
+                    ForEach(Array(r.items.enumerated()), id: \.element.key) { i, it in card(r, i, it) }
                 }
+                .padding(.horizontal, TV5.side).padding(.vertical, 34)
+                // 2026-12-27 Owner: breite Karte nie abgeschnitten – ragt sie rechts raus, rutscht die Reihe um genau so viel mit
+                .offset(x: shiftRow == r.id ? -shift : 0)
             }
-            .frame(height: (r.kind == "cont" ? 236 : TV5.ph) + 68)
             .focusSection()
         }
     }
