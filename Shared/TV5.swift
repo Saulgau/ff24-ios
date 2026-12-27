@@ -294,7 +294,6 @@ struct TV5Root: View {
         case "serien": Home5TV(kind: "serien")
         case "merkliste": Home5TV(kind: "merkliste")
         case "suche": Search5TV()
-        case "wuensche": WishesView().padding(.top, 40)
         case "kinder": KidsView().padding(.top, 40)
         case "konto": AccountView().padding(.top, 40)
         case "support": SupportView().padding(.top, 40)
@@ -313,7 +312,7 @@ struct TV5Shell<Content: View>: View {
 
     private var items: [(id: String, label: String, icon: String)] {
         [("suche", "Suche", "magnifyingglass"), ("home", "Startseite", "house.fill"), ("filme", "Filme", "film"),
-         ("serien", "Serien", "tv"), ("merkliste", "Meine Liste", "plus"), ("wuensche", "Wünsche", "bolt.fill"),
+         ("serien", "Serien", "tv"), ("merkliste", "Meine Liste", "plus"),   // Owner 2026-12-27: Wünsche nie in der TV-App
          ("kinder", kids.on ? "Kinder-Modus an" : "Kinder", "face.smiling"), ("konto", "Profil", "person.crop.circle")]
     }
     private var open: Bool { rail != nil }
@@ -361,7 +360,7 @@ struct TV5Shell<Content: View>: View {
     }
 
     private func railItem(_ id: String, _ label: String, _ icon: String) -> some View {
-        let known = ["suche", "filme", "serien", "merkliste", "wuensche", "kinder", "konto", "support"]
+        let known = ["suche", "filme", "serien", "merkliste", "kinder", "konto", "support"]
         let on = (router.tab == id || (id == "home" && !known.contains(router.tab))) && router.path.isEmpty
         let f = rail == id
         return Button {
