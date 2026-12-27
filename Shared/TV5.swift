@@ -430,6 +430,7 @@ struct Home5TV: View {
     @State private var initialFocus = false
     @State private var wide: String?          // Disney+: Karte nach 3 s Stehenbleiben breit (Querbild + Logo + Trailer)
     @State private var wideTask: Task<Void, Never>?
+    @State private var goHero = 0             // Hoch aus der 1. Reihe → Titelbild (auch wenn es aus dem Bild gescrollt ist)
 
     private var list: [Item] {
         let base = kind == "filme" ? store.web.films : kind == "serien" ? store.web.series : store.web.all
@@ -451,9 +452,17 @@ struct Home5TV: View {
                             Text("Deine Liste ist leer. Halte OK auf einem Titel gedrückt und wähle „Zu Meine Liste“.")
                                 .font(.tv(28)).foregroundColor(TV5.text2).padding(.horizontal, TV5.side).padding(.top, 200)
                         }
-                        ForEach(rows) { r in row(r).id(r.id) }
+                        ForEach(rows) { r in
+                            row(r).id(r.id)
+                                .onMoveCommand { d in if d == .up && r.id == rows.first?.id && kind != "merkliste" && !heroes.isEmpty { goHero += 1 } }
+                        }
                         Color.clear.frame(height: 500)
                     }
+                }
+                .onChange(of: goHero) { _ in
+                    wideTask?.cancel(); activeRow = nil
+                    withAnimation(.easeInOut(duration: 0.35)) { sp.scrollTo("hero", anchor: .top) }
+                    Task { try? await Task.sleep(nanoseconds: 250_000_000); focus = "hero.play" }
                 }
                 .onChange(of: focus) { f in
                     guard let f else { return }

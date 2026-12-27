@@ -20,7 +20,8 @@ run() { # run <name> <launch-args...>
   xcrun simctl terminate "$DEV" "$BID" 2>/dev/null
   perl -e 'alarm 60; exec @ARGV' xcrun simctl launch "$DEV" "$BID" -ff24screen "$@" >/dev/null
 }
-xcrun simctl io "$DEV" recordVideo --codec=h264 --force shots/tvtest.mp4 > shots/video.log 2>&1 &
+# Hintergrundjobs erben in nicht-interaktiver bash ein ignoriertes SIGINT → perl setzt es zurück, sonst wird das Video nie abgeschlossen
+perl -e '$SIG{INT}="DEFAULT"; exec @ARGV' xcrun simctl io "$DEV" recordVideo --codec=h264 --force shots/tvtest.mp4 > shots/video.log 2>&1 &
 VID=$!
 sleep 2
 # 1) Startseite
@@ -73,6 +74,6 @@ key $BACK 1 2; key $BACK 1 3; shot serie-zurueck
 run suche; sleep 15; shot suche
 key $D 1 1.5; shot suche-raster
 sleep 2
-kill -INT $VID; sleep 4
+kill -INT $VID; for i in $(seq 30); do kill -0 $VID 2>/dev/null || break; sleep 1; done; ls -la shots/tvtest.mp4
 xcrun simctl shutdown "$DEV"; xcrun simctl delete "$DEV"
 ls -la shots
