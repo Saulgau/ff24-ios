@@ -20,6 +20,8 @@ struct PlayerView: View {
     @Environment(\.dismiss) var dismiss
     @State private var report = false
     @State private var fading = false
+    /// Owner 2026-12-27: Öffnen genau wie Schließen – aus dem Schwarz weich aufblenden
+    @State private var appearing = true
 
     var body: some View {
         ZStack {
@@ -73,10 +75,13 @@ struct PlayerView: View {
         .onExitCommand { if !report { m.press(.back, repeatCount: 0) } }
         #endif
         .task { m.onClose = { close() }; m.onReportFromRemote = { report = true }; await m.start(req) }
-        .onAppear { Orientation.landscape(true); StatusBar.hidden(true) }
+        .onAppear {
+            Orientation.landscape(true, animated: false); StatusBar.hidden(true)
+            withAnimation(.easeOut(duration: 0.35).delay(0.2)) { appearing = false }
+        }
         .onDisappear { m.stop(); Orientation.landscape(false, animated: false); StatusBar.hidden(false) }
         // Schließen: erst Bild sanft schwarz, dann (unsichtbar) zurück hochkant – siehe Router.closePlayer
-        .overlay(Color.black.ignoresSafeArea().opacity(fading ? 1 : 0).allowsHitTesting(fading))
+        .overlay(Color.black.ignoresSafeArea().opacity(fading || appearing ? 1 : 0).allowsHitTesting(fading))
         .sheet(isPresented: $report) {
             ReportSheet(title: (m.info?.title ?? "") + ((m.info?.sub).map { " – \($0)" } ?? ""), url: reportURL, pos: m.currentSeconds)
         }
@@ -1040,7 +1045,8 @@ final class PlayerModel: NSObject, ObservableObject {
         if was != playing {
             if !playing { save(force: true) }
             pausedLong = false
-            if !playing { visible = true }
+            // 2026-12-27 Owner: Steuerung nur bei echter Pause zeigen – nicht, wenn nach dem Spulen kurz nachgeladen wird
+            if !playing && isPausedNow { visible = true }
             lastInput = Date(); updateNowPlaying()
         }
     }

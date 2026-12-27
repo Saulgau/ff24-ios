@@ -486,15 +486,18 @@ struct ScrollOffset5: UIViewRepresentable {
     func updateUIView(_ v: V, context: Context) { v.cb = onChange }
 }
 
-/// 2026-12-26 Owner: Detailansicht auch per Runterwischen schließen (wie Vorlage). Hängt sich an den Wisch-Erkenner
-/// der umgebenden ScrollView: oben am Anfang weiter als `dist` nach unten gezogen und losgelassen → `action`.
+/// 2026-12-26/27 Owner: Detailansicht per Runterwischen schließen – die GANZE Karte folgt dem Finger, ab einem Viertel
+/// des Bildschirms (oder schnellem Wisch) loslassen = schließen, sonst zurückfedern. Hängt sich an den Wisch-Erkenner der
+/// umgebenden ScrollView; gemessen wird im Fenster (die Karte bewegt sich ja mit), oben wird das Federn der Liste unterdrückt.
 struct PullDismiss5: UIViewRepresentable {
-    var dist: CGFloat = 90
+    let onDrag: (CGFloat) -> Void
     let action: () -> Void
     final class V: UIView {
         weak var sv: UIScrollView?
-        var dist: CGFloat = 90
+        var onDrag: ((CGFloat) -> Void)?
         var action: (() -> Void)?
+        private var atTop = false
+        private var y: CGFloat = 0
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard sv == nil else { return }
@@ -505,16 +508,34 @@ struct PullDismiss5: UIViewRepresentable {
             s.panGestureRecognizer.addTarget(self, action: #selector(pan(_:)))
         }
         @objc func pan(_ g: UIPanGestureRecognizer) {
-            guard g.state == .ended, let s = sv else { return }
-            let pull = -(s.contentOffset.y + s.adjustedContentInset.top)
-            if pull > dist || (pull > 30 && g.velocity(in: s).y > 900) {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                action?()
+            guard let s = sv else { return }
+            let top = -s.adjustedContentInset.top
+            switch g.state {
+            case .began:
+                atTop = s.contentOffset.y <= top + 1; y = 0
+            case .changed:
+                guard atTop else { return }
+                let t = g.translation(in: nil).y
+                if t > 0 || y > 0 {
+                    y = max(0, t)
+                    s.contentOffset.y = top
+                    onDrag?(y)
+                }
+            case .ended, .cancelled, .failed:
+                defer { y = 0; atTop = false }
+                guard atTop, y > 0 else { return }
+                let v = g.velocity(in: nil).y
+                let h = window?.bounds.height ?? 800
+                if g.state == .ended && (y > h * 0.25 || (y > 50 && v > 1000)) {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    action?()
+                } else { onDrag?(0) }
+            default: break
             }
         }
     }
-    func makeUIView(context: Context) -> V { let v = V(); v.isUserInteractionEnabled = false; v.dist = dist; v.action = action; return v }
-    func updateUIView(_ v: V, context: Context) { v.dist = dist; v.action = action }
+    func makeUIView(context: Context) -> V { let v = V(); v.isUserInteractionEnabled = false; v.onDrag = onDrag; v.action = action; return v }
+    func updateUIView(_ v: V, context: Context) { v.onDrag = onDrag; v.action = action }
 }
 
 func qual5(_ q: String) -> String {
@@ -575,7 +596,9 @@ struct ContRow5: View {
                         ZStack(alignment: .trailing) {
                             V5.card
                             ContArt5(it: it, p: p)   // Owner 2026-12-27: Logo unten links; Serien: Bild der aktuellen Folge
-                            Image(systemName: "play.fill").font(.system(size: 16)).foregroundColor(.black).frame(width: 38, height: 38).background(Circle().fill(Color.white)).padding(.trailing, 12).offset(y: 6)
+                            // Owner 2026-12-27: Play-Knopf unten rechts (auf Höhe des Logos)
+                            Image(systemName: "play.fill").font(.system(size: 16)).foregroundColor(.black).frame(width: 38, height: 38).background(Circle().fill(Color.white))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 12).padding(.bottom, 10)
                         }.frame(width: 253, height: 142).clipShape(RoundedRectangle(cornerRadius: 6))
                     }.buttonStyle(Shrink5())
                     ZStack(alignment: .leading) {

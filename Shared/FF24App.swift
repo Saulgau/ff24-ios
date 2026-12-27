@@ -62,14 +62,16 @@ final class Router: ObservableObject {
         guard play?.id != old?.id else { return }
         guard let r = play else { if shown != nil { closePlayer() }; return }
         guard smoothRotate else { shown = r; return }
-        withAnimation(.easeIn(duration: 0.16)) { curtain = true }
-        mainAfter(0.16) {
-            Orientation.landscape(true)
-            mainAfter(0.42) {
-                guard self.play?.id == r.id else { self.curtain = false; return }
+        // 2026-12-27 Owner: Öffnen wie Schließen – Seite weich abdunkeln, im Schwarz (ohne Drehanimation) drehen,
+        // Player blendet sich dann selbst aus dem Schwarz auf (PlayerView.appearing)
+        withAnimation(.easeIn(duration: 0.22)) { curtain = true }
+        mainAfter(0.22) {
+            Orientation.landscape(true, animated: false)
+            mainAfter(0.3) {
+                guard self.play?.id == r.id else { withAnimation(.easeOut(duration: 0.3)) { self.curtain = false }; return }
                 var t = Transaction(); t.disablesAnimations = true
                 withTransaction(t) { self.shown = r }
-                mainAfter(0.4) { self.curtain = false }
+                mainAfter(0.6) { self.curtain = false }
             }
         }
     }

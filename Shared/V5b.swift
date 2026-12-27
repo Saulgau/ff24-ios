@@ -16,6 +16,7 @@ struct Detail5: View {
     @State private var tab = ""
     @State private var pick = false
     @State private var off: CGFloat = 0
+    @State private var drag: CGFloat = 0
 
     var body: some View {
         if let it = store.web.by[key] { content(it) } else { Spinner5(size: 40).frame(maxWidth: .infinity, maxHeight: .infinity).background(V5.bg) }
@@ -82,21 +83,21 @@ struct Detail5: View {
                         default: details(it)
                         }
                     }
+                    // Owner 2026-12-27: kurzer Reiter (Extras) darf die Seite nicht nach oben springen lassen – Fläche bleibt hoch
+                    .frame(minHeight: UIScreen.main.bounds.height * 0.9, alignment: .top)
                     Color.clear.frame(height: 110)
                 }
                 .background(ScrollOffset5 { off = $0 })
-                .background(PullDismiss5 { if !router.path.isEmpty { router.path.removeLast() } })
-                // 2026-12-27 Owner: beim Runterziehen soll das GANZE Fenster runtergehen (kein grauer Streifen über dem Bild):
-                // Überzug des Inhalts zurücknehmen, stattdessen unten die ganze Karte verschieben
-                .offset(y: off > 0 ? -off : 0)
+                .background(PullDismiss5(onDrag: { v in
+                    if v == 0 { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { drag = 0 } } else { drag = v }
+                }, action: closeByPull))
             }
             .background(V5.bg)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .padding(.top, 18)
             // Kopf: Titel beim Scrollen, Teilen + ✕
             HStack(spacing: 18) {
-                Text(off < -300 ? it.title : "").font(.inter(16, .bold)).foregroundColor(.white).lineLimit(1)
-                Spacer()
+                Spacer()   // Owner 2026-12-27: kein Titeltext oben in der Leiste
                 ShareLink(item: URL(string: titleURL(it))!, subject: Text(it.title), message: Text("\(it.title) auf FilmFrei24")) {
                     // Owner 2026-12-27: sichtbar gleich, aber große unsichtbare Trefferfläche (wie die Handy-Tastatur)
                     Image(systemName: "square.and.arrow.up").font(.system(size: 20, weight: .medium)).foregroundColor(.white).frame(width: 52, height: 56).contentShape(Rectangle())
@@ -108,9 +109,9 @@ struct Detail5: View {
             .clipShape(UnevenRoundedTop(r: 12))
             .padding(.top, 18)
         }
-        // Runterziehen: ganze Karte folgt dem Finger und wird leicht kleiner (Vorlage), Loslassen ab ~90 pt schließt
-        .scaleEffect(off > 0 ? max(0.9, 1 - off / 1400) : 1, anchor: .top)
-        .offset(y: off > 0 ? off : 0)
+        // Runterziehen: ganze Karte folgt dem Finger und wird leicht kleiner (Vorlage)
+        .scaleEffect(drag > 0 ? max(0.88, 1 - drag / 1600) : 1, anchor: .top)
+        .offset(y: drag)
         .onChange(of: pick) { v in
             guard v else { return }
             pick = false
@@ -121,6 +122,14 @@ struct Detail5: View {
                 seasons = await store.seasons(it.id)
                 if let p = store.last(it), let s = p.season, seasons.contains(where: { $0.n == s }) { cur = s } else { cur = seasons.first?.n ?? 1 }
             }
+        }
+    }
+
+    private func closeByPull() {
+        withAnimation(.easeIn(duration: 0.22)) { drag = UIScreen.main.bounds.height }
+        mainAfter(0.22) {
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { if !router.path.isEmpty { router.path.removeLast() } }
         }
     }
 
