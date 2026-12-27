@@ -20,7 +20,7 @@ run() { # run <name> <launch-args...>
   xcrun simctl terminate "$DEV" "$BID" 2>/dev/null
   perl -e 'alarm 60; exec @ARGV' xcrun simctl launch "$DEV" "$BID" -ff24screen "$@" >/dev/null
 }
-xcrun simctl io "$DEV" recordVideo --codec h264 --force shots/tvtest.mp4 >/dev/null 2>&1 &
+xcrun simctl io "$DEV" recordVideo --codec=h264 --force shots/tvtest.mp4 > shots/video.log 2>&1 &
 VID=$!
 sleep 2
 # 1) Startseite
