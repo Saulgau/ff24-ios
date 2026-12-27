@@ -286,7 +286,8 @@ struct Meta5TV: View {
 
 struct TV5Root: View {
     @EnvironmentObject var router: Router
-    var body: some View { TV5Shell { page } }
+    // Zurück auf Filme/Serien/Suche/… → erst zur Startseite (wie Disney+), erst dort verlässt Zurück die App
+    var body: some View { TV5Shell { page }.onExitCommand(perform: router.tab != "home" && router.path.isEmpty ? { router.switchTab("home") } : nil) }
 
     @ViewBuilder private var page: some View {
         switch router.tab {
@@ -309,6 +310,14 @@ struct TV5Shell<Content: View>: View {
     @ObservedObject private var kids = Kids.shared
     @FocusState private var rail: String?
     @State private var back = 0
+    @State private var born = Date()
+    @State private var userRail = false
+    @State private var railMoved = false
+
+    private var currentTab: String {
+        let known = ["suche", "filme", "serien", "merkliste", "kinder", "konto"]
+        return known.contains(router.tab) ? router.tab : "home"
+    }
 
     private var items: [(id: String, label: String, icon: String)] {
         [("suche", "Suche", "magnifyingglass"), ("home", "Startseite", "house.fill"), ("filme", "Filme", "film"),
@@ -327,10 +336,17 @@ struct TV5Shell<Content: View>: View {
             railView
         }
         .background(TV5.bg.ignoresSafeArea())
-        .onAppear {
-            // tvOS gibt beim Start dem obersten linken Element (Leiste) den Fokus – Seite soll ihn haben (Titelbild/ABSPIELEN)
-            mainAfter(0.35) { if rail != nil { rail = nil; back += 1 } }
+        .onAppear { born = Date() }
+        .onChange(of: rail) { r in
+            guard let r else { return }
+            // tvOS gibt beim Start dem obersten linken Element (Leiste) den Fokus – in den ersten Sekunden zurück an die Seite
+            if Date().timeIntervalSince(born) < 4 && !userRail { rail = nil; back += 1; return }
+            userRail = true
+            // Betritt man die Leiste, steht der Fokus auf dem aktuellen Punkt (nicht auf dem, der zufällig auf gleicher Höhe liegt)
+            let cur = currentTab
+            if r != cur && !railMoved { railMoved = true; rail = cur }
         }
+        .onChange(of: open) { o in if !o { railMoved = false } }
     }
 
     private var railView: some View {
@@ -406,6 +422,7 @@ struct Home5TV: View {
     @State private var bgItem: Item?
     @State private var activeRow: String?
     @State private var last: String?
+    @State private var initialFocus = false
     @State private var wide: String?          // Disney+: Karte nach 3 s Stehenbleiben breit (Querbild + Logo + Trailer)
     @State private var wideTask: Task<Void, Never>?
 
@@ -423,11 +440,11 @@ struct Home5TV: View {
             ScrollViewReader { sp in
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 34) {
-                        if kind != "merkliste", let h = hero { heroInfo(h).id("hero") }
+                        if kind != "merkliste", let h = hero { heroInfo(h).opacity(activeRow == nil ? 1 : 0).animation(.easeInOut(duration: 0.25), value: activeRow == nil).id("hero") }
                         else { Color.clear.frame(height: 80) }
                         if kind == "merkliste" && rows.isEmpty {
                             Text("Deine Liste ist leer. Halte OK auf einem Titel gedrückt und wähle „Zu Meine Liste“.")
-                                .font(.tv(28)).foregroundColor(TV5.text2).padding(.horizontal, TV5.side).padding(.vertical, 60)
+                                .font(.tv(28)).foregroundColor(TV5.text2).padding(.horizontal, TV5.side).padding(.top, 200)
                         }
                         ForEach(rows) { r in row(r).id(r.id) }
                         Color.clear.frame(height: 500)
@@ -454,8 +471,9 @@ struct Home5TV: View {
             }
         }
         .onExitCommand(perform: activeRow != nil ? { activeRow = nil; focus = heroes.isEmpty ? startFocus : "hero.play" } : nil)
-        .onAppear { pickHeroes(); if !railOpen { focusStart() } }
-        .onChange(of: store.web.all.count) { _ in pickHeroes(); if focus == nil && !railOpen { focusStart() } }
+        // erster Fokus immer auf ABSPIELEN im Titelbild (auch wenn tvOS beim Start die Leiste gewählt hat)
+        .onAppear { pickHeroes(); if !railOpen || !initialFocus { focusStart() } }
+        .onChange(of: store.web.all.count) { _ in pickHeroes(); if focus == nil && (!railOpen || !initialFocus) { focusStart() } }
         .onChange(of: ret) { _ in focus = last ?? startFocus }
     }
 
@@ -474,7 +492,12 @@ struct Home5TV: View {
         if let r = rows5().first, let it = r.items.first { return r.id + "|" + it.key }
         return nil
     }
-    private func focusStart() { Task { try? await Task.sleep(nanoseconds: 150_000_000); if focus == nil { focus = startFocus } } }
+    private func focusStart() {
+        Task {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            if focus == nil, let f = startFocus { focus = f; initialFocus = true }
+        }
+    }
     private func pickHeroes() {
         // Owner: Titelbild nur mit textlosem Poster/Logo – hier Hintergrund quer, vorne Logo
         if heroes.isEmpty && !list.isEmpty { heroes = heroPick(list.filter { !$0.logo.isEmpty }, 6) }
@@ -751,6 +774,7 @@ struct Detail5TVPage: View {
         }
         .padding(.horizontal, TV5.side - 26).padding(.top, 20)
         .focusSection()
+        .defaultFocus($focus, "tab." + sel, priority: .userInitiated)
     }
 
     @ViewBuilder private var episodes: some View {

@@ -34,16 +34,18 @@ sleep 4; shot reihe1-rechts2-breit
 key $D 1 1.5; shot reihe2
 key $D 1 1.5; shot reihe3
 key $U 3 1; shot zurueck-oben
-# 2) Leiste links
+# 2) Leiste links (Betreten → aktueller Punkt „Startseite“)
 key $L 1 1; shot leiste-1x-links
 key $L 3 0.8; shot leiste-ganz-links
-key $D 2 0.8; shot leiste-runter
-key $R 1 1.5; shot leiste-rechts-zurueck
-key $L 4 0.6; key $D 2 0.6; key $OK 1 3; shot leiste-filme
+key $D 1 1; shot leiste-filme-markiert
+key $OK 1 3; shot filme-seite
 key $D 1 1.5; shot filme-reihe
-key $L 4 0.6; key $U 2 0.6; key $OK 1 3; shot leiste-start
+key $BACK 1 2; shot filme-zurueck-oben
+key $BACK 1 3; shot filme-zurueck-startseite
+key $D 1 1.5; key $L 4 0.6; shot leiste-wieder
+key $R 1 1.5; shot leiste-rechts-zurueck
 # 3) Detail Film über Reihe
-key $D 1 1.5; key $OK 1 4; shot detail-film
+key $OK 1 4; shot detail-film
 key $D 1 1.5; shot detail-reiter
 key $R 1 1.5; shot detail-reiter-2
 key $R 1 1.5; shot detail-reiter-3
@@ -51,10 +53,12 @@ key $L 2 1; key $D 1 1.5; shot detail-empfehlungen
 key $R 2 1; sleep 4; shot detail-empfehlungen-rechts
 key $BACK 1 2; shot detail-zurueck-oben
 key $BACK 1 3; shot zur-startseite
-# 4) Player
+# 4) Player über ABSPIELEN im Titelbild
+key $U 3 1; shot titelbild
 key $OK 1 14; shot player-laeuft
 key $OK 1 2; shot player-pause
 key $R 1 2; shot player-steuerung
+key $OK 1 3; shot player-weiter
 key $BACK 1 4; shot player-zu
 # 5) Serie: Folgen
 run detail-serie; sleep 18; shot serie
