@@ -75,7 +75,7 @@ struct Detail5: View {
                     .offset(y: it.pc.isEmpty ? -34 : -120)
                     .padding(.bottom, it.pc.isEmpty ? -34 : -120)
                     tabBar(tabs, sel)
-                    Group {
+                    VStack(spacing: 0) {   // VStack statt Group: sonst bekommt JEDE Folgenzeile die Mindesthöhe (riesige Lücken)
                         switch sel {
                         case "FOLGEN": episodes(it)
                         case "EMPFEHLUNGEN": similar(it, sw)
