@@ -306,7 +306,7 @@ struct PlayerOverlay: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
             Spacer()
-        }.foregroundColor(.white).padding(.horizontal, L.edge).padding(.top, L.tv ? 0 : (m.visible ? L.topBtn + 18 : 10)).allowsHitTesting(false)
+        }.foregroundColor(.white).padding(.horizontal, L.edge).padding(.top, m.visible ? L.topBtn + (L.tv ? 30 : 18) : (L.tv ? 0 : 10)).allowsHitTesting(false)  // TV: nicht über Zurück/Titel
     }
 
     // ── Steuerung ──

@@ -70,6 +70,11 @@ struct Lift5: ButtonStyle {
 }
 
 /// Weiße Pille (ABSPIELEN) bzw. Glas-Pille; Fokus = weiß + etwas größer
+/// ohne System-Fokuseffekt (Aussehen kommt komplett aus dem Label)
+struct Bare5TV: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.contentShape(Rectangle()) }
+}
+
 struct Pill5TV: ButtonStyle {
     var primary = false
     func makeBody(configuration: Configuration) -> some View { B(configuration: configuration, primary: primary) }
@@ -400,7 +405,7 @@ struct TV5Shell<Content: View>: View {
                 if on && !f { Capsule().fill(TV5.accent).frame(width: 4, height: 30).offset(x: -12) }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Bare5TV())   // .plain lässt auf tvOS einen grauen Fokus-Rest stehen
         .focused($rail, equals: id)
         .onMoveCommand { d in if d == .right { back += 1 } }
     }
@@ -523,6 +528,8 @@ struct Home5TV: View {
                     .onMoveCommand { d in if d == .right && heroes.count > 1 { withAnimation { heroIdx = (heroIdx + 1) % heroes.count } } }
             }
             .padding(.top, 34)
+            // ganze Breite: Hoch aus der 1. Reihe landet immer im Titelbild, auch von Karten weiter rechts
+            .frame(maxWidth: .infinity, alignment: .leading)
             .focusSection()
             if heroes.count > 1 {
                 HStack(spacing: 10) {

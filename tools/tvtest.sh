@@ -36,7 +36,7 @@ key $D 1 1.5; shot reihe3
 key $U 3 1; shot zurueck-oben
 # 2) Leiste links (Betreten → aktueller Punkt „Startseite“)
 key $L 1 1; shot leiste-1x-links
-key $L 3 0.8; shot leiste-ganz-links
+key $L 6 0.8; shot leiste-ganz-links
 key $D 1 1; shot leiste-filme-markiert
 key $OK 1 3; shot filme-seite
 key $D 1 1.5; shot filme-reihe
