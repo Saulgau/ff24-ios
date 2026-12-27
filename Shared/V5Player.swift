@@ -12,6 +12,8 @@ struct PlayerOverlay5: View {
     @State private var lockHint = false
     @State private var lastTap = Date.distantPast
     @State private var tapToggled = false
+    @State private var pendingShow: Task<Void, Never>?
+    @State private var seekStreak = 0
     @State private var flash = 0          // −1/+1: kleines Spul-Symbol am Rand (Vorlage IMG_0714)
     @State private var flashN = 0
 
@@ -39,16 +41,31 @@ struct PlayerOverlay5: View {
             Color.clear.contentShape(Rectangle()).ignoresSafeArea()
                 // Owner: Ein Tipp muss SOFORT reagieren (vorher wartete iOS erst ab, ob ein Doppeltipp kommt → „30-mal drücken“-Gefühl).
                 // Jetzt: Tipp schaltet sofort; kommt innerhalb 0,3 s ein zweiter Tipp, wird gespult und das Umschalten zurückgenommen.
+                // 2026-12-27 Owner: Doppeltipp bei ausgeblendeter Steuerung = NUR spulen (kleines Symbol), keine Bedienelemente.
+                // Daher: Steuerung einblenden erst nach 0,28 s (kommt ein 2. Tipp, wird nur gespult); ausblenden sofort.
+                // Mehrere Tipps hintereinander sammeln sich (+10/+20/+30) und springen EINMAL – schont das Nachladen.
                 .gesture(SpatialTapGesture().onEnded { v in
                     let now = Date()
-                    if now.timeIntervalSince(lastTap) < 0.3 {
-                        lastTap = .distantPast
-                        let d = v.location.x < UIScreen.main.bounds.width / 2 ? -10 : 10
-                        m.seekBy(Double(d)); showFlash(d)
-                        if tapToggled { m.tapScreen() }   // ersten Tipp rückgängig: Steuerung bleibt wie vorher
-                    } else {
+                    let d = v.location.x < UIScreen.main.bounds.width / 2 ? -10 : 10
+                    let gap = now.timeIntervalSince(lastTap)
+                    if gap < 0.3 || (seekStreak > 0 && gap < 0.7) {
                         lastTap = now
-                        if !panel.isEmpty { panel = ""; tapToggled = false } else { m.tapScreen(); tapToggled = true }
+                        pendingShow?.cancel(); pendingShow = nil
+                        if tapToggled { m.tapScreen(); tapToggled = false }   // ersten Tipp rückgängig
+                        m.tapSeek(Double(d)); showFlash(d)
+                        seekStreak += 1
+                    } else {
+                        lastTap = now; seekStreak = 0
+                        if !panel.isEmpty { panel = ""; tapToggled = false; return }
+                        if m.visible { m.tapScreen(); tapToggled = true }
+                        else {
+                            tapToggled = false
+                            pendingShow?.cancel()
+                            pendingShow = Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: 280_000_000)
+                                if !Task.isCancelled { m.tapScreen() }
+                            }
+                        }
                     }
                 })
             Color.black.opacity(m.visible ? 0.42 : 0).ignoresSafeArea().allowsHitTesting(false).animation(.easeOut(duration: 0.22), value: m.visible)
@@ -62,6 +79,12 @@ struct PlayerOverlay5: View {
             if m.rating && !m.visible, let i = m.info, !i.fskR.isEmpty { rating(i).transition(.opacity) }
             if m.visible { controls.transition(.opacity) }
             if !m.visible && m.showSkip { skipPill.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 40).padding(.bottom, 30) }
+            // 2026-12-27 Owner: „Nächste Folge“ im Abspann fehlte im neuen Player (Countdown lief unsichtbar) – weiße Pille mit
+            // ablaufendem Balken (5 s, nächste Staffel 10 s), immer sichtbar, auch wenn die Steuerung eingeblendet ist
+            if m.showNext, let n = m.info?.next {
+                nextPill(n).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 40).padding(.bottom, m.visible ? 96 : 30).transition(.opacity)
+            }
             // Owner: Menü offen + irgendwo ins Bild tippen → nur Menü schließen (nicht Pause/Spulen auslösen)
             if !panel.isEmpty { Color.clear.contentShape(Rectangle()).ignoresSafeArea().onTapGesture { panel = "" } }
             if !panel.isEmpty { menu.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 22).padding(.trailing, 40).transition(.opacity) }
@@ -77,8 +100,8 @@ struct PlayerOverlay5: View {
             VStack {
                 HStack {
                     // Owner 2026-12-26: ✕ traf oft daneben → Steuerung ging nur weg. Trefferfläche jetzt 60×60 (sichtbar weiter 36).
-                    Button { m.onClose?() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundColor(.white).frame(width: 36, height: 36).glass5().frame(width: 60, height: 60).contentShape(Rectangle()) }.buttonStyle(Shrink5())
-                        .padding(.leading, -12).padding(.top, -12)
+                    Button { m.onClose?() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundColor(.white).frame(width: 36, height: 36).glass5().frame(width: 84, height: 80).contentShape(Rectangle()) }.buttonStyle(Shrink5())
+                        .padding(.leading, -24).padding(.top, -22)
                     Spacer()
                     HStack(spacing: 16) {
                         AirPlayButton().frame(width: 24, height: 24)
@@ -135,6 +158,24 @@ struct PlayerOverlay5: View {
             Rectangle().fill(V5.accent).frame(width: 3)
             t
         }.fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func nextPill(_ n: (season: Int, ep: Int, title: String, thumb: String)) -> some View {
+        let total = Double(m.autoNextSeconds)
+        let frac: Double = m.countdown >= 0 ? (total - Double(m.countdown)) / total : 0
+        return Button { m.playNext() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "play.fill").font(.system(size: 14, weight: .bold))
+                Text((m.countdown >= 0 ? "\(m.nextLabel) in \(m.countdown)" : m.nextLabel).uppercased()).font(.inter(12, .bold)).tracking(1.4)
+            }
+            .foregroundColor(.black).padding(.horizontal, 20).frame(height: 44)
+            .background(
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.75))
+                    GeometryReader { g in Rectangle().fill(Color.white).frame(width: g.size.width * frac).animation(.linear(duration: 1), value: frac) }
+                }.clipShape(Capsule())
+            )
+        }.buttonStyle(Shrink5())
     }
 
     private var skipPill: some View {

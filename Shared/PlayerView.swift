@@ -1294,6 +1294,16 @@ final class PlayerModel: NSObject, ObservableObject {
 
     func seekBy(_ d: Double) { seekTo(currentSeconds + d) }
 
+    /// 2026-12-27 Owner: Doppeltipp-Spulen sammeln (+10 je Tipp) und erst nach kurzer Ruhe EINMAL springen –
+    /// jeder Sprung außerhalb des Vorrats öffnet eine neue Anfrage beim Server, viele schnelle Sprünge bremsen sich gegenseitig.
+    func tapSeek(_ d: Double) {
+        guard dur > 0 else { seekBy(d); return }
+        scrub = min(max(0, (scrub ?? currentSeconds) + d), dur - 0.5)
+        lastInput = Date()
+        scrubTask?.cancel()
+        scrubTask = Task { try? await Task.sleep(nanoseconds: 450_000_000); if !Task.isCancelled, let s = self.scrub { self.seekTo(s) } }
+    }
+
     /// Fernbedienung: Ziel sammeln, nach kurzer Ruhe springen
     private func scrubBy(_ d: Double) {
         guard dur > 0 else { return }

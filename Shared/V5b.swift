@@ -86,26 +86,31 @@ struct Detail5: View {
                 }
                 .background(ScrollOffset5 { off = $0 })
                 .background(PullDismiss5 { if !router.path.isEmpty { router.path.removeLast() } })
+                // 2026-12-27 Owner: beim Runterziehen soll das GANZE Fenster runtergehen (kein grauer Streifen über dem Bild):
+                // Überzug des Inhalts zurücknehmen, stattdessen unten die ganze Karte verschieben
+                .offset(y: off > 0 ? -off : 0)
             }
             .background(V5.bg)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            // Runterziehen: Karte wird beim Ziehen leicht kleiner (Vorlage), Loslassen ab ~90 pt schließt
-            .scaleEffect(off > 0 ? max(0.9, 1 - off / 1400) : 1, anchor: .top)
             .padding(.top, 18)
             // Kopf: Titel beim Scrollen, Teilen + ✕
             HStack(spacing: 18) {
                 Text(off < -300 ? it.title : "").font(.inter(16, .bold)).foregroundColor(.white).lineLimit(1)
                 Spacer()
                 ShareLink(item: URL(string: titleURL(it))!, subject: Text(it.title), message: Text("\(it.title) auf FilmFrei24")) {
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 20, weight: .medium)).foregroundColor(.white)
+                    // Owner 2026-12-27: sichtbar gleich, aber große unsichtbare Trefferfläche (wie die Handy-Tastatur)
+                    Image(systemName: "square.and.arrow.up").font(.system(size: 20, weight: .medium)).foregroundColor(.white).frame(width: 52, height: 56).contentShape(Rectangle())
                 }
-                Button { if !router.path.isEmpty { router.path.removeLast() } } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundColor(.white).frame(width: 30, height: 30).glass5() }.buttonStyle(Shrink5())
+                Button { if !router.path.isEmpty { router.path.removeLast() } } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundColor(.white).frame(width: 30, height: 30).glass5().frame(width: 60, height: 56).contentShape(Rectangle()) }.buttonStyle(Shrink5())
             }
-            .padding(.leading, 20).padding(.trailing, 16).frame(height: 56)
+            .padding(.leading, 20).padding(.trailing, 0).frame(height: 56)
             .background(Group { if off < -300 { ZStack { Rectangle().fill(.regularMaterial); V5.bg.opacity(0.45) } } })
             .clipShape(UnevenRoundedTop(r: 12))
             .padding(.top, 18)
         }
+        // Runterziehen: ganze Karte folgt dem Finger und wird leicht kleiner (Vorlage), Loslassen ab ~90 pt schließt
+        .scaleEffect(off > 0 ? max(0.9, 1 - off / 1400) : 1, anchor: .top)
+        .offset(y: off > 0 ? off : 0)
         .onChange(of: pick) { v in
             guard v else { return }
             pick = false
@@ -137,7 +142,7 @@ struct Detail5: View {
                     .id(ic).transition(.asymmetric(insertion: .scale(scale: 0.3).combined(with: .opacity).animation(.spring(response: 0.35, dampingFraction: 0.55)),
                                                    removal: .scale(scale: 1.4).combined(with: .opacity).animation(.easeOut(duration: 0.15))))
                 Text(label).font(.inter(10, .medium)).foregroundColor(.white).multilineTextAlignment(.center)
-            }.frame(minWidth: 64)
+            }.frame(minWidth: 76, minHeight: 60).contentShape(Rectangle())
             .animation(.spring(response: 0.35, dampingFraction: 0.6), value: ic)
         }.buttonStyle(Shrink5())
     }
