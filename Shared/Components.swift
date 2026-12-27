@@ -52,7 +52,7 @@ extension Font {
         case .black: name = "Inter-Black"
         default: name = "Inter-Regular"
         }
-        return .custom(name, size: size * FF.scale)
+        return .custom(name, size: size * FF.scale * CGFloat(RemoteCfg.num("ui.fontScale", 1)))   // Owner 2026-12-27: Schriftgröße vom Server
     }
 }
 

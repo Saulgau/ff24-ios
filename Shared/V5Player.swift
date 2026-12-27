@@ -5,6 +5,7 @@ import SwiftUI
 // ✕ oben links (Glas), oben rechts Zahnrad (Glas), Mitte −10 · Play/Pause (beim Laden Lila-Kringel) · +10,
 // unten Folgen-Zeile, Titel, Nächste Folge, Zeitleiste; weiße Pille „INTRO ÜBERSPRINGEN“; Menü-Karte oben rechts.
 struct PlayerOverlay5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @ObservedObject var m: PlayerModel
     @State private var panel = ""      // "", main, audio, subs, speed
     @State private var drag: Double? = nil
@@ -28,7 +29,7 @@ struct PlayerOverlay5: View {
                 Button { withAnimation { locked = false; lockHint = false }; m.touched() } label: {
                     VStack(spacing: 8) {
                         Image(systemName: "lock.fill").font(.system(size: 20)).foregroundColor(.white).frame(width: 52, height: 52).glass5(Circle())
-                        Text("Tippen zum Entsperren").font(.inter(12, .medium)).foregroundColor(.white)
+                        Text(tx("Tippen zum Entsperren")).font(.inter(12, .medium)).foregroundColor(.white)
                     }
                 }.buttonStyle(Shrink5()).transition(.opacity)
             }
@@ -239,7 +240,7 @@ struct PlayerOverlay5: View {
                 Button { panel = ""; withAnimation { locked = true; lockHint = true }; m.tapScreen(); hideLockHint() } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "lock.fill").font(.system(size: 12))
-                        Text("Bedienelemente sperren").font(.inter(13))
+                        Text(tx("Bedienelemente sperren")).font(.inter(13))
                     }.foregroundColor(V5.text2).frame(maxWidth: .infinity).padding(.vertical, 8)
                 }
             }

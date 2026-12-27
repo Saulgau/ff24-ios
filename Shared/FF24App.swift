@@ -271,6 +271,7 @@ struct Root: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @ObservedObject private var kids = Kids.shared
+    @ObservedObject private var rc = RemoteCfg.live   // Owner 2026-12-27: Server-Einstellungen wirken sofort
     // Startseite „Einloggen / Ohne Konto weiter“ nur beim allerersten Start ohne gespeicherte Anmeldung (Owner: nie kurz aufblitzen)
     @State private var welcome = !UserDefaults.standard.bool(forKey: "v5_welcome_seen")
         && !((UserDefaults.standard.array(forKey: "ff24_cookies") as? [[String: Any]]) ?? []).contains { ($0["Name"] as? String) == "ff24_remember" }
@@ -344,6 +345,7 @@ struct Root: View {
             .fullScreenCover(item: $router.shown) { PlayerView(req: $0) }
             .sheet(item: $router.menuFor) { ContinueMenu(it: $0).presentationDetents([.height(260)]) }
             .toast($router.toast)
+            .modifier(RemoteLayer5())   // Owner 2026-12-27: Pop-ups, Wartung, Server-Seiten ohne Update
             .onOpenURL { _ in }
         } else if RemoteCfg.bool("ui.v4", true) {
             // 2026-12-24 Owner: iPhone/iPad genau wie die neue Android-Handy-Oberfläche (Phone4.swift)
