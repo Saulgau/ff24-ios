@@ -82,7 +82,7 @@ struct PlayerOverlay5: View {
             // 2026-12-27 Owner: „Nächste Folge“ im Abspann fehlte im neuen Player (Countdown lief unsichtbar) – weiße Pille mit
             // ablaufendem Balken (5 s, nächste Staffel 10 s), immer sichtbar, auch wenn die Steuerung eingeblendet ist
             if m.showNext, let n = m.info?.next {
-                nextPill(n).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                nextPill(n, grey: false).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.trailing, 40).padding(.bottom, m.visible ? 96 : 30).transition(.opacity)
             }
             // Owner: Menü offen + irgendwo ins Bild tippen → nur Menü schließen (nicht Pause/Spulen auslösen)
@@ -117,7 +117,8 @@ struct PlayerOverlay5: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 10) {
                         if m.showSkip { skipPill }
-                        if m.info?.next != nil { Button { m.playNext() } label: { Image(systemName: "forward.end.fill").font(.system(size: 20)).foregroundColor(.white).frame(width: 48, height: 44).contentShape(Rectangle()) } }
+                        // Owner 2026-12-27: kein kleines Symbol mehr – dieselbe Pille wie im Abspann, nur grau (ohne Countdown)
+                        if let n = m.info?.next, !m.showNext { nextPill(n, grey: true) }
                     }
                 }
                 seekBar.padding(.top, 12)
@@ -160,21 +161,26 @@ struct PlayerOverlay5: View {
         }.fixedSize(horizontal: false, vertical: true)
     }
 
-    private func nextPill(_ n: (season: Int, ep: Int, title: String, thumb: String)) -> some View {
+    /// grey = mitten in der Folge bei eingeblendeter Steuerung: graue Glas-Pille, weiße Schrift, ohne Countdown, Tipp = sofort weiter
+    private func nextPill(_ n: (season: Int, ep: Int, title: String, thumb: String), grey: Bool) -> some View {
         let total = Double(m.autoNextSeconds)
         let frac: Double = m.countdown >= 0 ? (total - Double(m.countdown)) / total : 0
         return Button { m.playNext() } label: {
             HStack(spacing: 10) {
                 Image(systemName: "play.fill").font(.system(size: 14, weight: .bold))
-                Text((m.countdown >= 0 ? "\(m.nextLabel) in \(m.countdown)" : m.nextLabel).uppercased()).font(.inter(12, .bold)).tracking(1.4)
+                Text((!grey && m.countdown >= 0 ? "\(m.nextLabel) in \(m.countdown)" : m.nextLabel).uppercased()).font(.inter(12, .bold)).tracking(1.4)
             }
-            .foregroundColor(.black).padding(.horizontal, 20).frame(height: 44)
+            .foregroundColor(grey ? .white : .black).padding(.horizontal, 20).frame(height: 44)
             .background(
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.75))
-                    GeometryReader { g in Rectangle().fill(Color.white).frame(width: g.size.width * frac).animation(.linear(duration: 1), value: frac) }
+                    if grey { Capsule().fill(Color.white.opacity(0.22)) }
+                    else {
+                        Capsule().fill(Color.white.opacity(0.75))
+                        GeometryReader { g in Rectangle().fill(Color.white).frame(width: g.size.width * frac).animation(.linear(duration: 1), value: frac) }
+                    }
                 }.clipShape(Capsule())
             )
+            .padding(.vertical, 8).contentShape(Rectangle())
         }.buttonStyle(Shrink5())
     }
 
