@@ -19,6 +19,8 @@ shoot() { # name devtype runtime app bundle screens...
   for sc in "$@"; do
     local base=${sc%%+*} args=(-ff24screen "${sc%%+*}")
     [[ $sc == *+focus ]] && args+=(-ff24focus)
+    # iPhone v5: Startseite „Einloggen / Ohne Konto weiter“ überspringen (eigenes Foto mit -ff24screen willkommen)
+    [ "$base" != willkommen ] && args+=(-v5_welcome_seen YES)
     perl -e 'alarm 60; exec @ARGV' xcrun simctl launch "$dev" "$bid" "${args[@]}" >/dev/null
     if [[ $sc == player* ]]; then
       for t in 12 6 6 8; do sleep $t; xcrun simctl io "$dev" screenshot "shots/$name-$sc-$(date +%s).png" >/dev/null 2>&1; done
