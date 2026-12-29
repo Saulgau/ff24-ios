@@ -4,13 +4,17 @@
 set -u
 mkdir -p shots
 APP=build/Build/Products/Release-appletvsimulator/FilmFrei24TV.app; BID=com.filmfrei24.tv
+# 2026-12-29: neue Xcode-Bilder auf GitHub bringen die tvOS-Laufzeit nicht immer mit → nachladen
+if ! xcrun simctl list runtimes | grep -q "tvOS"; then echo "tvOS-Laufzeit fehlt, lade nach"; xcodebuild -downloadPlatform tvOS 2>&1 | tail -3; fi
+xcrun simctl list runtimes | grep -i tvos
 RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='tvOS' and x['isAvailable']];print(r[-1]['identifier'])")
 DT=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x for x in json.load(sys.stdin)['devicetypes'] if 'Apple TV 4K' in x['name']];print(d[-1]['identifier'])")
+echo "Laufzeit $RT Gerät $DT"
 DEV=$(xcrun simctl create tvtest "$DT" "$RT"); xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
 open -a Simulator --args -CurrentDeviceUDID "$DEV"; sleep 8
 xcrun simctl install "$DEV" "$APP"
 N=0
-shot() { N=$((N+1)); xcrun simctl io "$DEV" screenshot "shots/$(printf %02d $N)-$1.png" >/dev/null 2>&1; echo "Foto $N $1"; }
+shot() { N=$((N+1)); xcrun simctl io "$DEV" screenshot "shots/$(printf %02d $N)-$1.png" >/dev/null 2>shots/shot.err || { echo "Foto $N fehlgeschlagen:"; head -3 shots/shot.err; }; echo "Foto $N $1"; }
 key() { # key <code> [anzahl] [pause]
   local c=$1 n=${2:-1} p=${3:-0.8}
   for ((i=0;i<n;i++)); do perl -e 'alarm 10; exec @ARGV' osascript -e 'tell application "Simulator" to activate' -e "tell application \"System Events\" to key code $c" >/dev/null 2>&1; sleep $p; done
