@@ -745,8 +745,10 @@ struct RemoteCatcher: UIViewRepresentable {
             }
         }
 
-        private func map(_ t: UIPress.PressType) -> PlayerModel.Key? {
-            switch t {
+        private func map(_ p: UIPress) -> PlayerModel.Key? {
+            // 2026-12-29: Tastatur (Simulator/Bluetooth-Tastatur) schickt Esc nicht als .menu → sonst schließt UIKit den Player direkt
+            if p.key?.keyCode == .keyboardEscape { return .back }
+            switch p.type {
             case .select: return .ok
             case .playPause: return .playPause
             case .menu: return .back
@@ -761,7 +763,7 @@ struct RemoteCatcher: UIViewRepresentable {
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             var rest = Set<UIPress>()
             for p in presses {
-                guard let k = map(p.type) else { rest.insert(p); continue }
+                guard let k = map(p) else { rest.insert(p); continue }
                 m?.press(k, repeatCount: 0)
                 // gedrückt halten links/rechts = weiter spulen, immer schneller
                 if k == .left || k == .right {
@@ -778,13 +780,13 @@ struct RemoteCatcher: UIViewRepresentable {
 
         override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             holdTimer?.invalidate(); holdTimer = nil
-            let rest = presses.filter { map($0.type) == nil }
+            let rest = presses.filter { map($0) == nil }
             if !rest.isEmpty { super.pressesEnded(rest, with: event) }
         }
 
         override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             holdTimer?.invalidate(); holdTimer = nil
-            let rest = presses.filter { map($0.type) == nil }
+            let rest = presses.filter { map($0) == nil }
             if !rest.isEmpty { super.pressesCancelled(rest, with: event) }
         }
     }
