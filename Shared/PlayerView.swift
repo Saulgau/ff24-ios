@@ -7,7 +7,7 @@ import MediaPlayer
 // Apple TV: eigenes Fokus-Modell (PF) – OK/Klick drückt immer den markierten Knopf; erscheint
 // „Intro überspringen“ oder „Nächste Folge“, bekommt dieser Knopf den Fokus (wie Netflix/Prime).
 
-enum PF { case close, cc, spd, set, rw, play, ff, seek, next, skip, nextGo }
+enum PF { case close, cc, spd, set, rw, play, ff, seek, next, skip, nextGo, restart }
 
 enum PSheet { case none, main, ccau, speed, subs, audio }
 
@@ -52,7 +52,7 @@ struct PlayerView: View {
                     if RemoteCfg.bool("ui.v5", true) && !L.tv { PlayerOverlay5(m: m) } else { PlayerOverlay(m: m, L: L, onReport: { m.pauseNow(); report = true }) }
                     #else
                     // 2026-12-27 Owner: Apple TV im neuen Look bekommt den neuen Player (wie iPhone, ohne Sperren)
-                    if TV5.on { PlayerOverlay5TV(m: m, L: L) } else { PlayerOverlay(m: m, L: L, onReport: { m.pauseNow(); report = true }) }
+                    if TV6.on { PlayerOverlay6TV(m: m).ignoresSafeArea() } else if TV5.on { PlayerOverlay5TV(m: m, L: L) } else { PlayerOverlay(m: m, L: L, onReport: { m.pauseNow(); report = true }) }
                     #endif
                     if let e = m.error {
                         VStack(spacing: 16) {
@@ -1435,7 +1435,15 @@ final class PlayerModel: NSObject, ObservableObject {
         #else
         let tv = false
         #endif
-        return FocusCtx(tv: tv, showCc: showCcBtn, overlay: overlay(), nextAvail: nextAvail)
+        return FocusCtx(tv: tv, showCc: showCcBtn, overlay: overlay(), nextAvail: nextAvail, tv6: tv6UI)
+    }
+    /// 2026-12-29: neue Apple-TV-Oberfläche (TV6.swift / V6PlayerTV.swift)
+    var tv6UI: Bool {
+        #if os(tvOS) && !FF24NEU
+        return TV6.on
+        #else
+        return false
+        #endif
     }
     private func overlay() -> PF? { showNext && info?.next != nil ? .nextGo : (showSkip ? .skip : nil) }
 
@@ -1448,6 +1456,7 @@ final class PlayerModel: NSObject, ObservableObject {
         case .rw: seekBy(-10)
         case .play: toggle()
         case .ff: seekBy(10)
+        case .restart: seekTo(0); show(.seek)
         case .seek: if let s = scrub { seekTo(s) } else { toggle() }
         case .next, .nextGo: playNext()
         case .skip: skipIntro()
@@ -1468,7 +1477,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if sheet != .none {
             let items = sheetItems()
             let ok = items.indices.filter { !items[$0].dis }
-            let horiz = sheet == .speed
+            let horiz = sheet == .speed && !tv6UI   // neu: Tempo als Liste mit ✓ wie im Foto
             func step(_ d: Int) { if let i = ok.firstIndex(of: sheetFocus), ok.indices.contains(i + d) { sheetFocus = ok[i + d] } else if !ok.contains(sheetFocus), let f = ok.first { sheetFocus = f } }
             switch k {
             case .back: if sheetBack { openSheet(.main) } else { closeSheet() }
@@ -1498,7 +1507,7 @@ final class PlayerModel: NSObject, ObservableObject {
             else { onClose?() }
         case .ok:
             if !visible {
-                if let o = overlay(), focus == o || focus == .play { activate(o) } else { toggle(); show(.play) }
+                if let o = overlay(), focus == o || focus == .play || (tv6UI && focus == .seek) { activate(o) } else { toggle(); show(tv6UI ? .seek : .play) }
             } else { if repeatCount > 0 { return }; focus = PlayerFocus.valid(fctx(), focus); activate(focus) }
         case .left, .right:
             let d = k == .right ? step : -step

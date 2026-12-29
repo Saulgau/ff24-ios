@@ -287,7 +287,10 @@ struct Root: View {
         // Fernseher: Reiter oben (tvOS-Standard), Detailseiten legen sich darüber
         // 2026-10-20: eigene Fernseh-Oberfläche (Prime-Aufbau im FF24-Design) statt System-Reitern
         stack {
-            if TV5.on {
+            if TV6.on {
+                // 2026-12-29 Owner: Apple-TV-App komplett neu nach Fotos + Website-TV-Ansicht (TV6.swift)
+                TV6Root()
+            } else if TV5.on {
                 // 2026-12-26 Owner: neue Apple-TV-App im Look der Handy-App v5 (TV5.swift), noch nicht veröffentlicht
                 TV5Root()
             } else if RemoteCfg.bool("ui.v4", true) {
@@ -415,7 +418,7 @@ struct Root: View {
                         #elseif os(iOS)
                         case .title(let k): v5 ? AnyView(Detail5(key: k)) : AnyView(DetailView(key: k))
                         #else
-                        case .title(let k): TV5.on ? AnyView(Detail5TV(key: k)) : AnyView(DetailView(key: k))
+                        case .title(let k): TV6.on ? AnyView(Detail6TV(key: k)) : TV5.on ? AnyView(Detail5TV(key: k)) : AnyView(DetailView(key: k))
                         #endif
                         #if os(iOS)
                         case .list(let kind, let g, let s): v5 ? AnyView(Grid5(kind: kind, g: g, s: s)) : AnyView(ListView(kind: kind, g: g, s: s))
@@ -501,7 +504,7 @@ enum DebugScreen {
         let w = a[i + 1]
         for _ in 0..<60 where store.web.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
         switch w {
-        case "filme", "serien", "konto", "suche", "wuensche", "downloads": router.switchTab(w)
+        case "filme", "serien", "konto", "suche", "wuensche", "downloads", "doku", "merkliste": router.switchTab(w)
         case "login": router.go(.login(register: false))
         case "detail-film":
             if let it = store.web.top.first(where: { !$0.isSeries && store.web.trailers[$0.id] != nil }) ?? store.web.films.first { router.open(it) }

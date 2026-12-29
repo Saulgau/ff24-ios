@@ -12,10 +12,13 @@ struct FocusCtx {
     let showCc: Bool
     let overlay: PF?
     let nextAvail: Bool
+    /// 2026-12-29 Apple TV neu (V6PlayerTV): Pille · ⏮ ⚙ (rechts über der Leiste) · Leiste, kein Zurück/Play-Knopf
+    var tv6 = false
 }
 
 enum PlayerFocus {
     static func topRow(_ c: FocusCtx) -> [PF] {
+        if c.tv6 { return [.restart, .set] }
         let rest: [PF] = c.showCc ? [.cc, .spd, .set] : [.spd, .set]
         return [.close] + rest
     }
@@ -24,6 +27,12 @@ enum PlayerFocus {
     static func pill(_ c: FocusCtx) -> PF? { c.overlay ?? (c.nextAvail ? .next : nil) }
 
     static func chain(_ c: FocusCtx) -> [[PF]] {
+        if c.tv6 {
+            var ch: [[PF]] = []
+            if let p = pill(c) { ch.append([p]) }
+            ch.append(topRow(c)); ch.append([.seek])
+            return ch
+        }
         var ch: [[PF]] = [topRow(c), midRow(c)]
         if c.tv {
             if let p = pill(c) { ch.append([p]) }
@@ -37,18 +46,20 @@ enum PlayerFocus {
 
     /// Einstieg in eine Gruppe: oben am TV Zurück, sonst UT bzw. Tempo (nie das ausgeblendete UT-Symbol), Mitte immer Play.
     private static func entry(_ c: FocusCtx, _ g: [PF]) -> PF {
+        if c.tv6 && g == topRow(c) { return .set }
         if g == topRow(c) { return c.tv ? .close : (c.showCc ? .cc : .spd) }
         if g.contains(.play) { return .play }
         return g[0]
     }
 
     /// Fokus auf etwas, das gerade nicht (mehr) da ist → nächster sinnvoller Knopf, nie „ins Leere“.
-    static func valid(_ c: FocusCtx, _ f: PF) -> PF { chain(c).contains { $0.contains(f) } ? f : (c.overlay ?? .play) }
+    static func valid(_ c: FocusCtx, _ f: PF) -> PF { chain(c).contains { $0.contains(f) } ? f : (c.overlay ?? (c.tv6 ? .seek : .play)) }
 
     /// Erster Fokus beim Einblenden per Pfeil (Steuerung war versteckt): am TV trifft hoch zuerst die Leiste (unten),
     /// sonst der eingeblendete Knopf bzw. Play.
     static func onShow(_ c: FocusCtx, _ d: PFDir) -> PF {
         if c.tv && d == .up { return .seek }
+        if c.tv6 { return c.overlay ?? .seek }
         return c.overlay ?? .play
     }
 
