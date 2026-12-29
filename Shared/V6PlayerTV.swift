@@ -5,7 +5,7 @@ import SwiftUI
 // Titel oben links, Zeitleiste unten mit heller Zeit-Pille am Knopf, Gesamtzeit rechts darunter, rechts über der
 // Leiste zwei runde Knöpfe (⏮ „Am Anfang starten“, ⚙ „Einstellungen“) mit Beschriftung über dem fokussierten Knopf.
 // ⚙ öffnet rechts das Glas-Fenster EINSTELLUNGEN (Foto IMG_1118 entzerrt: x 1230–1820, Unterkante y 725, wächst nach oben);
-// solange es offen ist, sind Titel, Leiste und Knöpfe aus. Pause/Play klein in der Mitte, FSK-Hinweis beim Start.
+// 29.12. 17:49 Owner: Titel, Leiste und Knöpfe bleiben dabei sichtbar. Pause/Play klein in der Mitte, FSK-Hinweis beim Start.
 // Bedienung: PlayerModel.press + PlayerFocus (tv6-Kette: Pille · ⏮ ⚙ · Leiste).
 struct PlayerOverlay6TV: View {
     @ObservedObject var m: PlayerModel
@@ -14,17 +14,16 @@ struct PlayerOverlay6TV: View {
 
     var body: some View {
         ZStack {
-            if m.visible && m.sheet == .none {
+            if m.visible || m.sheet != .none {
                 LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.3),
                                        .init(color: .clear, location: 0.6), .init(color: .black.opacity(0.75), location: 1)],
                                startPoint: .top, endPoint: .bottom)
                     .transition(.opacity).allowsHitTesting(false)
             }
-            if m.sheet != .none { Color.black.opacity(0.25).allowsHitTesting(false) }
             if m.loading && m.error == nil { Spinner5TV(size: 84) }
             if m.rating && !m.visible, let i = m.info, !i.fskR.isEmpty { rating(i).transition(.opacity) }
-            if m.visible && m.sheet == .none { controls.transition(.opacity) }
-            if !m.visible {
+            if m.visible || m.sheet != .none { controls.transition(.opacity) }
+            if !m.visible && m.sheet == .none {
                 VStack { Spacer(); HStack { Spacer()
                     if m.showNext, let n = m.info?.next { nextPill(n, grey: false) }
                     else if m.showSkip { skipPill }
