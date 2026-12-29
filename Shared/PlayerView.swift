@@ -1345,7 +1345,7 @@ final class PlayerModel: NSObject, ObservableObject {
         case .audio: return "Audiosprache"
         }
     }
-    var sheetBack: Bool { sheet == .subs || sheet == .audio }
+    var sheetBack: Bool { sheet == .subs || sheet == .audio || (sheet == .speed && tv6UI) }
     var sheetGroupLabels: [Int: String] { sheet == .ccau ? [0: "Untertitel", 1: "Audio"] : [:] }
     /// 2026-10-23 User: Audio nicht immer „Deutsch“ – nur echte Tonspuren, Auswahl nur wenn es mehrere gibt
     private var audioList: [(name: String, on: Bool)] { audioOpts.count > 1 ? audioOpts : [] }

@@ -71,6 +71,7 @@ key $R 1 1.2; shot serie-folgen
 key $D 2 1; shot serie-folgen-runter
 # 5) Suche (Apple-Tastatur)
 run suche; sleep 15; shot suche
+key $U 1 1; shot suche-hoch
 perl -e 'alarm 10; exec @ARGV' osascript -e 'tell application "Simulator" to activate' -e 'tell application "System Events" to keystroke "batman"' >/dev/null 2>&1; sleep 3; shot suche-batman
 key $D 3 1; shot suche-treffer
 # 6) Einstellungen
@@ -90,10 +91,12 @@ key $L 1 1.2; shot player-anfang
 key $R 1 1; key $OK 1 2; shot player-einstellungen
 key $D 1 1; shot player-einst-2
 key $R 1 1.5; shot player-unterliste
-key $BACK 1 1.5; key $BACK 1 1.5; shot player-einst-zu
+key $BACK 1 1.5; shot player-zurueck-hauptliste
+key $BACK 1 1.5; shot player-einst-zu
 key $D 1 1; key $R 3 0.4; sleep 0.5; shot player-spulen
 sleep 3; key $OK 1 2; shot player-pause
-key $BACK 1 2; key $BACK 1 4; shot player-zu
+key $BACK 1 2; shot player-zurueck1
+key $BACK 1 4; shot player-zu
 run player-ende; sleep 25; shot serie-player
 sleep 2
 kill -INT $VID; for i in $(seq 30); do kill -0 $VID 2>/dev/null || break; sleep 1; done; ls -la shots/tvtest.mp4

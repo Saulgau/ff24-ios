@@ -315,6 +315,7 @@ struct TV6Shell<Content: View>: View {
     @FocusState private var rail: String?
     @State private var back = 0
     @State private var born = Date()
+    @State private var switched = Date.distantPast
     @State private var userRail = false
     @State private var railMoved = false
 
@@ -345,6 +346,8 @@ struct TV6Shell<Content: View>: View {
             guard let r else { return }
             // tvOS gibt beim Start dem obersten linken Element (Leiste) den Fokus – in den ersten Sekunden zurück an die Seite
             if Date().timeIntervalSince(born) < 4 && !userRail { rail = nil; back += 1; return }
+            // gleich nach einem Seitenwechsel (z. B. Suche) nimmt tvOS oft das oberste linke Element = Leiste
+            if Date().timeIntervalSince(switched) < 1.5 && !railMoved { rail = nil; back += 1; return }
             userRail = true
             // Betritt man die Leiste, steht der Fokus auf dem aktuellen Punkt
             let cur = currentTab
@@ -352,6 +355,7 @@ struct TV6Shell<Content: View>: View {
             else { railMoved = true }
         }
         .onChange(of: open) { o in if !o { railMoved = false } }
+        .onChange(of: router.tab) { _ in if rail == nil { switched = Date() } }
     }
 
     private var railView: some View {
@@ -371,13 +375,14 @@ struct TV6Shell<Content: View>: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 12) {
                     BrandMark(size: 40)
-                    Text("FilmFrei24").font(.tv(22, .heavy)).foregroundColor(.white).lineLimit(1).fixedSize()
+                    if open { Text("FilmFrei24").font(.tv(22, .heavy)).foregroundColor(.white).lineLimit(1).fixedSize() }
                 }
-                .padding(.leading, 16).frame(height: 56).opacity(open ? 0.9 : 0)
+                .padding(.leading, 6).frame(height: 56).opacity(open ? 0.9 : 0)
             }
             .padding(.vertical, 30).padding(.horizontal, 10)
+            .frame(width: open ? 380 : 70, alignment: .leading)
         }
-        .frame(width: open ? 380 : 70)
+        .frame(width: open ? 380 : 70, alignment: .leading)
         .frame(maxHeight: .infinity)
         .padding(22)
         .animation(.easeOut(duration: 0.24), value: open)
