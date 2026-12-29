@@ -1,11 +1,15 @@
 name: IPA bauen (unsigniert)
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macos-15 (Apple Silicon) oder macos-15-intel (falls arm64 überlastet)
+        default: macos-15
   push:
     paths-ignore: ['cnl-safari/**', '.github/workflows/cnl-safari.yml', 'dateien/**', '.github/workflows/dateien.yml', 'scheitler/**', '.github/workflows/scheitler.yml', 'neu/**', '.github/workflows/neu.yml', 'neu-tv/**', '.github/workflows/neu-tv.yml', 'tiktok/**', '.github/workflows/tiktok.yml', 'tools/tvtest.sh', '.github/workflows/tvtest.yml']
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}   # 2026-12-29: bei überlasteten arm64-Läufern macos-15-intel wählen
     steps:
       - uses: actions/checkout@v4
       - name: Xcode wählen
