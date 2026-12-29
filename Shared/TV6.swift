@@ -313,6 +313,7 @@ struct TV6Shell<Content: View>: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @FocusState private var rail: String?
+    @Namespace private var ns
     @State private var back = 0
     @State private var born = Date()
     @State private var switched = Date.distantPast
@@ -335,19 +336,22 @@ struct TV6Shell<Content: View>: View {
                 .environment(\.v4RailOpen, open)
                 .padding(.leading, TV6.rw)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // Standard-Fokus immer in der Seite (z. B. Suchfeld), nie in der Leiste oben links
+                .prefersDefaultFocus(true, in: ns)
             // hinter der offenen Leiste wird die Seite etwas dunkler (Foto: Glas-Karte schwebt über der Seite)
             Color.black.opacity(open ? 0.35 : 0).allowsHitTesting(false).animation(.easeOut(duration: 0.24), value: open)
             railView
         }
         .background(TV6.bg)
         .ignoresSafeArea()
+        .focusScope(ns)
         .onAppear { born = Date() }
         .onChange(of: rail) { r in
             guard let r else { return }
             // tvOS gibt beim Start dem obersten linken Element (Leiste) den Fokus – in den ersten Sekunden zurück an die Seite
             if Date().timeIntervalSince(born) < 4 && !userRail { rail = nil; back += 1; return }
             // gleich nach einem Seitenwechsel (z. B. Suche) nimmt tvOS oft das oberste linke Element = Leiste
-            if Date().timeIntervalSince(switched) < 1.5 && !railMoved { rail = nil; back += 1; return }
+            if Date().timeIntervalSince(switched) < 3 && !railMoved { rail = nil; back += 1; return }
             userRail = true
             // Betritt man die Leiste, steht der Fokus auf dem aktuellen Punkt
             let cur = currentTab

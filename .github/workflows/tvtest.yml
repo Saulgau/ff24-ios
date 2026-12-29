@@ -1,9 +1,13 @@
 name: Apple TV Fernbedienungstest (Simulator)
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macos-15 (Apple Silicon, schnell) oder macos-15-intel (falls arm64 überlastet)
+        default: macos-15
 jobs:
   test:
-    runs-on: macos-15-intel   # 2026-12-29: arm64-Mac-Läufer bei GitHub überlastet
+    runs-on: ${{ inputs.runner || 'macos-15' }}   # 2026-12-29: bei überlasteten arm64-Läufern macos-15-intel wählen
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4

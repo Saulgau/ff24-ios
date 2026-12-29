@@ -1471,7 +1471,14 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     /// Fernbedienung (Apple TV). OK drückt immer den markierten Knopf; ausgeblendet: OK = Skip/Nächste Folge, sonst Pause.
+    /// 2026-12-29: Menü-Taste kommt auf tvOS doppelt an (RemoteCatcher + .onExitCommand) → zweite innerhalb 0,35 s verwerfen,
+    /// sonst schließt ein Druck Menü UND Player bzw. verlässt die App
+    private var lastBack = Date.distantPast
     func press(_ k: Key, repeatCount: Int) {
+        if k == .back {
+            if Date().timeIntervalSince(lastBack) < 0.35 { return }
+            lastBack = Date()
+        }
         touchedKey(true)
         // Menü offen: hoch/runter (Tempo: links/rechts) wählt, OK übernimmt, Zurück = Ebene zurück bzw. zu
         if sheet != .none {
