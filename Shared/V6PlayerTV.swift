@@ -4,7 +4,7 @@ import SwiftUI
 // 2026-12-29 Owner: Apple-TV-Player wie Foto/Video (Vorlage 13) und Website-TV-Player (web6/player-tv.css):
 // Titel oben links, Zeitleiste unten mit heller Zeit-Pille am Knopf, Gesamtzeit rechts darunter, rechts über der
 // Leiste zwei runde Knöpfe (⏮ „Am Anfang starten“, ⚙ „Einstellungen“) mit Beschriftung über dem fokussierten Knopf.
-// ⚙ öffnet rechts das Glas-Fenster EINSTELLUNGEN (Foto IMG_1118 entzerrt: x 1230–1820, Unterkante y 725, wächst nach oben);
+// ⚙ öffnet rechts das Glas-Fenster EINSTELLUNGEN (Foto IMG_1118 entzerrt: x 1230–1820, Unterkante y 893 über den Knöpfen, wächst nach oben);
 // 29.12. 17:49 Owner: Titel, Leiste und Knöpfe bleiben dabei sichtbar. Pause/Play klein in der Mitte, FSK-Hinweis beim Start.
 // Bedienung: PlayerModel.press + PlayerFocus (tv6-Kette: Pille · ⏮ ⚙ · Leiste).
 struct PlayerOverlay6TV: View {
@@ -203,9 +203,9 @@ struct Sheet6TV: View {
         .background(RoundedRectangle(cornerRadius: 28).fill(Color(hex: 0x1B2027).opacity(0.7)))
         .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
         .shadow(color: .black.opacity(0.5), radius: 40, y: 20)
-        // rechts, Unterkante bei 725 von 1080 – längere Listen wachsen nach oben
+        // rechts, Unterkante bei 893 von 1080 (knapp über den runden Knöpfen, Owner 29.12.) – längere Listen wachsen nach oben
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        .padding(.trailing, TV6.W - 1820).padding(.bottom, TV6.H - 725)
+        .padding(.trailing, TV6.W - 1820).padding(.bottom, TV6.H - 893)
         .foregroundColor(.white)
     }
 
