@@ -21,6 +21,10 @@ struct Live6TV: View {
     @State private var focusedId: String?
     /// nach dem Vollbild kurz keine Vorschau-Umschaltung (tvOS gibt den Fokus erst dem zuletzt gewählten Sender zurück)
     @State private var holdUntil = Date.distantPast
+    /// Owner 30.12.: OK auf spätere Sendung = komplette Info statt Vollbild
+    @State private var infoP: LiveProgInfo?
+    /// bis wohin das Programm gebaut wird (wächst mit dem Fokus nach rechts – 7 Tage auf einmal wären zu viele Knöpfe)
+    @State private var hzMax: Double = 0
 
     enum LF: Hashable { case ch(String), pr(String, Double) }
 
@@ -31,10 +35,11 @@ struct Live6TV: View {
     private var guideW: CGFloat { TV6.W - TV6.rw - 30 - TV6.pad - chW - 16 - 52 }
     private var span: Double { max(1, LiveCfg.n("spanH", 3)) * 3600 }
     private var pps: CGFloat { guideW / CGFloat(span) }
-    private var t0: Double { (floor((m.now - (span > 6000 ? 1800 : 900)) / 1800) * 1800) }
+    /// Owner 30.12.: weißer Jetzt-Strich steht fest am Anfang, Karten laufen durch, Gelaufenes verschwindet links (Server live.nowLeadMin, Standard 0)
+    private var t0: Double { m.now - max(0, LiveCfg.n("nowLeadMin", 0)) * 60 }
     private var t1: Double {
         let end = m.ch.flatMap { $0.epg.map(\.e) }.max() ?? (m.now + span)
-        return max(t0 + span, min(end, m.now + 24 * 3600))
+        return max(t0 + span, min(end, m.now + max(24, LiveCfg.n("hours", 24)) * 3600))
     }
 
     var body: some View {
@@ -59,7 +64,7 @@ struct Live6TV: View {
             await m.load(force: true)
             startPlayback()
         }
-        .onDisappear { if !full { m.stop() } }
+        .onDisappear { if !full && infoP == nil { m.stop() } }
         .onChange(of: ret) { _ in focus = .ch(m.cur?.id ?? m.ch.first?.id ?? "") }
         .onChange(of: focus) { f in onFocus(f) }
         .fullScreenCover(isPresented: $full, onDismiss: {
@@ -69,6 +74,7 @@ struct Live6TV: View {
         }) {
             LiveFull6TV { full = false }
         }
+        .sheet(item: $infoP) { i in LiveProgInfo6TV(i: i, now: m.now) }
     }
 
     private func startPlayback() {
@@ -89,6 +95,7 @@ struct Live6TV: View {
                 m.tune(c)
             }
         case .pr(let id, let s)?:
+            hzMax = max(hzMax, s + 2 * span)
             selCh = id; selS = s; focusedId = nil
         case nil:
             focusedId = nil
@@ -98,6 +105,7 @@ struct Live6TV: View {
     private func pick(_ c: LiveCh) {
         pvTok += 1
         holdUntil = .distantFuture
+        selS = nil; hzMax = 0   // Programm springt unsichtbar auf „jetzt“ zurück (Owner 30.12.)
         if m.cur?.id != c.id { m.tune(c) }
         m.showBar()
         full = true
@@ -200,12 +208,14 @@ struct Live6TV: View {
                             }
                             if m.now >= t0 && m.now < t1 {
                                 let x = CGFloat(m.now - t0) * pps
-                                ZStack(alignment: .top) {
-                                    Rectangle().fill(Color.white).frame(width: 2).shadow(color: .white.opacity(0.5), radius: 6)
+                                ZStack(alignment: .topLeading) {
+                                    Rectangle().fill(Color.white).frame(width: 2, height: gridH).shadow(color: .white.opacity(0.5), radius: 6)
+                                        .padding(.leading, x)
                                     Text(LiveFmt.t(m.now)).font(.tv(12, .heavy)).foregroundColor(.black).padding(.horizontal, 7).padding(.vertical, 2)
                                         .background(RoundedRectangle(cornerRadius: 6).fill(Color.white)).fixedSize()
+                                        .padding(.leading, max(0, x - 26))
                                 }
-                                .frame(width: 60, height: gridH).padding(.leading, x - 30).allowsHitTesting(false)
+                                .allowsHitTesting(false)
                             }
                         }
                         .frame(width: totalW, alignment: .topLeading)
@@ -213,6 +223,7 @@ struct Live6TV: View {
                     .onChange(of: focus) { f in
                         if case .ch? = f { withAnimation(.easeOut(duration: 0.25)) { sp.scrollTo("lvstart", anchor: .leading) } }
                     }
+                    .onChange(of: full) { on in if on { sp.scrollTo("lvstart", anchor: .leading) } }
                 }
                 .frame(width: guideW, alignment: .leading)
                 .onExitCommand(perform: prFocused ? { if let id = selCh { focus = .ch(id) } } : nil)
@@ -229,7 +240,8 @@ struct Live6TV: View {
     private var prFocused: Bool { if case .pr? = focus { return true }; return false }
 
     private func marks(t0: Double, t1: Double, pps: CGFloat) -> some View {
-        let ms = stride(from: t0, to: t1, by: 1800).map { $0 }
+        // volle/halbe Stunden ab dem Strich, nicht direkt unter der Uhrzeit-Marke
+        let ms = stride(from: ceil((t0 + 600) / 1800) * 1800, to: t1, by: 1800).map { $0 }
         return ZStack(alignment: .topLeading) {
             ForEach(ms, id: \.self) { mk in
                 HStack(spacing: 6) {
@@ -269,7 +281,8 @@ struct Live6TV: View {
     }
 
     private func row(_ c: LiveCh, t0: Double, t1: Double, pps: CGFloat) -> some View {
-        let progs = c.epg.filter { $0.e > t0 && $0.s < t1 }
+        let hz = min(t1, max(t0 + 2 * span, hzMax))
+        let progs = c.epg.filter { $0.e > t0 && $0.s < hz }
         return ZStack(alignment: .topLeading) {
             if progs.isEmpty {
                 Text("Keine Programminfos").font(.tv(16, .medium)).foregroundColor(Color(hex: 0x6B7280))
@@ -288,7 +301,7 @@ struct Live6TV: View {
         let now = m.now
         let live = p.s <= now && now < p.e, past = p.e <= now
         let f = focus == .pr(c.id, p.s)
-        return Button { pick(c) } label: {
+        return Button { if p.s > now { infoP = LiveProgInfo(c: c, p: p) } else { pick(c) } } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(p.t).font(.tv(18, .semibold)).foregroundColor(.white).lineLimit(1)
                 Text(LiveFmt.t(p.s) + " – " + LiveFmt.t(p.e)).font(.tv(13)).foregroundColor(f ? .white.opacity(0.85) : Color(hex: 0x8B9097)).lineLimit(1)
@@ -301,18 +314,7 @@ struct Live6TV: View {
                       : AnyShapeStyle(live ? Color(hex: 0x1F2530) : Color(hex: 0x161B23))
                 )
             )
-            .overlay(alignment: .bottom) {
-                if live {
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Rectangle().fill(Color.white.opacity(f ? 0.25 : 0.08))
-                            Rectangle().fill(f ? AnyShapeStyle(Color.white) : AnyShapeStyle(LinearGradient(colors: [LiveCfg.accent2, LiveCfg.accent], startPoint: .leading, endPoint: .trailing)))
-                                .frame(width: g.size.width * LiveFmt.pct(p, now))
-                        }
-                    }
-                    .frame(height: 3)
-                }
-            }
+            // Owner 30.12.: kein Balken in den Sendungen – der weiße Jetzt-Strich zeigt den Fortschritt
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .opacity(past ? 0.45 : 1)
             .shadow(color: f ? LiveCfg.accent2.opacity(0.35) : .clear, radius: 12, y: 8)
@@ -526,5 +528,45 @@ struct LivePress: UIViewRepresentable {
 
     func makeUIView(context: Context) -> V { let v = V(); v.backgroundColor = .clear; v.h = self; return v }
     func updateUIView(_ v: V, context: Context) { v.h = self }
+}
+
+/// Sendungs-Info (spätere Sendung im Programm, OK) – Owner 30.12.
+struct LiveProgInfo6TV: View {
+    let i: LiveProgInfo
+    let now: Double
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let d = Date(timeIntervalSince1970: i.p.s)
+        let day = Calendar.current.isDate(d, inSameDayAs: Date(timeIntervalSince1970: now)) ? "Heute" : LiveFmt.day.string(from: d)
+        ZStack {
+            Color(hex: 0x05070C).opacity(0.75).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 14) {
+                    LiveLogo(c: i.c, font: .tv(12, .bold)).frame(width: 62, height: 34)
+                        .frame(width: 78, height: 46).background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x0F131A)))
+                    Text("\(i.c.nr)").font(.tv(15, .bold)).foregroundColor(Color(hex: 0x6B7280))
+                    Text(i.c.name).font(.tv(19, .bold)).foregroundColor(TV6.text2).lineLimit(1)
+                }
+                Text(i.p.t).font(.tv(44, .heavy)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.7)
+                Text(day + ", " + LiveFmt.t(i.p.s) + " – " + LiveFmt.t(i.p.e) + " Uhr").font(.tv(20)).foregroundColor(TV6.text2)
+                // ganzer Text; sehr lange Beschreibungen werden kleiner statt abgeschnitten (kein Fokus zum Scrollen nötig)
+                Text(i.p.d.isEmpty ? "Keine weitere Beschreibung." : i.p.d)
+                    .font(.tv(22)).foregroundColor(i.p.d.isEmpty ? Color(hex: 0x6B7280) : Color(hex: 0xDFE3E8)).lineSpacing(5)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity, maxHeight: 560, alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: i.p.d.count < 600)
+                Button { dismiss() } label: {
+                    Text("Schließen").font(.tv(20, .bold)).foregroundColor(.white).padding(.horizontal, 34).padding(.vertical, 14)
+                        .background(Capsule().fill(LinearGradient(colors: [LiveCfg.accent2, LiveCfg.accent], startPoint: .topLeading, endPoint: .bottomTrailing)))
+                }
+                .buttonStyle(Bare5TV())
+            }
+            .padding(.vertical, 44).padding(.horizontal, 56)
+            .frame(width: 1000, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 28).fill(Color(hex: 0x0D1118)))
+            .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        }
+    }
 }
 #endif

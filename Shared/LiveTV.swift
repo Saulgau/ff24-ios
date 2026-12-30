@@ -59,6 +59,13 @@ enum LiveCfg {
     }
 }
 
+/// Sendungs-Info (spätere Sendung im Programm) – Owner 30.12.
+struct LiveProgInfo: Identifiable {
+    let c: LiveCh
+    let p: LiveProg
+    var id: String { c.id + "|\(p.s)" }
+}
+
 enum LiveFmt {
     static let hm: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "HH:mm"; return f }()
     static let wd: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "EEEE"; return f }()

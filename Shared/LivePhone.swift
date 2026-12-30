@@ -11,6 +11,7 @@ struct Live5: View {
     @EnvironmentObject var router: Router
     @State private var selCh: String?
     @State private var selS: Double?
+    @State private var infoP: LiveProgInfo?
     @State private var full = false
 
     var body: some View {
@@ -35,6 +36,7 @@ struct Live5: View {
         }
         .onDisappear { if !full { m.stop() } }
         .fullScreenCover(isPresented: $full) { LiveFull5 { full = false } }
+        .sheet(item: $infoP) { i in LiveProgInfo5(i: i, now: m.now) }
     }
 
     private func startPlayback() {
@@ -115,9 +117,9 @@ struct Live5: View {
         let span = max(0.5, LiveCfg.n("spanHPhone", 1.5)) * 3600
         let gw = width - 12 - chW - 8
         let pps = gw / CGFloat(span)
-        let t0 = floor((m.now - 900) / 1800) * 1800
+        let t0 = m.now - max(0, LiveCfg.n("nowLeadMin", 0)) * 60   // Jetzt-Strich fest am Anfang (Owner 30.12.)
         let end = m.ch.flatMap { $0.epg.map(\.e) }.max() ?? (m.now + span)
-        let t1 = max(t0 + span, min(end, m.now + 24 * 3600))
+        let t1 = max(t0 + span, min(end, m.now + max(24, LiveCfg.n("hoursPhone", 48)) * 3600))
         let totalW = CGFloat(t1 - t0) * pps
         let gridH = 22 + CGFloat(m.ch.count) * (rowH + gap)
         return VStack(alignment: .leading, spacing: 10) {
@@ -146,7 +148,7 @@ struct Live5: View {
                     ZStack(alignment: .topLeading) {
                         VStack(alignment: .leading, spacing: gap) {
                             ZStack(alignment: .topLeading) {
-                                ForEach(stride(from: t0, to: t1, by: 1800).map { $0 }, id: \.self) { mk in
+                                ForEach(stride(from: ceil((t0 + 300) / 1800) * 1800, to: t1, by: 1800).map { $0 }, id: \.self) { mk in
                                     HStack(spacing: 4) {
                                         Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 14)
                                         Text(LiveFmt.t(mk)).font(.inter(11)).foregroundColor(V5.text2).monospacedDigit()
@@ -190,7 +192,7 @@ struct Live5: View {
                 let live = p.s <= now && now < p.e, past = p.e <= now
                 let sel = selCh == c.id && selS == p.s
                 Button {
-                    if live || past { pick(c) } else { selCh = c.id; selS = p.s }
+                    if live || past { pick(c) } else if sel { infoP = LiveProgInfo(c: c, p: p) } else { selCh = c.id; selS = p.s }   // 2. Tippen = ganze Info
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(p.t).font(.inter(13, .semibold)).foregroundColor(.white).lineLimit(1)
@@ -204,9 +206,7 @@ struct Live5: View {
                                 : AnyShapeStyle(live ? Color(hex: 0x1F2530) : Color(hex: 0x161B23))
                         )
                     )
-                    .overlay(alignment: .bottom) {
-                        if live { LiveBarLine(pct: LiveFmt.pct(p, now), h: 3) }
-                    }
+                    // kein Balken in den Sendungen – der weiße Jetzt-Strich zeigt den Fortschritt
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .opacity(past ? 0.45 : 1)
                 }
@@ -325,6 +325,34 @@ struct LiveInfoBar5: View {
             }
         )
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+    }
+}
+
+/// Sendungs-Info auf dem Handy (spätere Sendung zweimal antippen) – Owner 30.12.
+struct LiveProgInfo5: View {
+    let i: LiveProgInfo
+    let now: Double
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let d = Date(timeIntervalSince1970: i.p.s)
+        let day = Calendar.current.isDate(d, inSameDayAs: Date(timeIntervalSince1970: now)) ? "Heute" : LiveFmt.day.string(from: d)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    LiveLogo(c: i.c, font: .inter(10, .bold)).frame(width: 44, height: 26)
+                    Text(i.c.name).font(.inter(15, .bold)).foregroundColor(V5.text2).lineLimit(1)
+                    Spacer()
+                    Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundColor(.white).frame(width: 34, height: 34).background(Circle().fill(Color.white.opacity(0.12))) }
+                }
+                Text(i.p.t).font(.inter(26, .heavy)).foregroundColor(.white)
+                Text(day + ", " + LiveFmt.t(i.p.s) + " – " + LiveFmt.t(i.p.e) + " Uhr").font(.inter(14)).foregroundColor(V5.text2)
+                Text(i.p.d.isEmpty ? "Keine weitere Beschreibung." : i.p.d).font(.inter(15)).foregroundColor(Color(hex: 0xDFE3E8)).lineSpacing(4).padding(.top, 4)
+            }
+            .padding(20)
+        }
+        .background(Color(hex: 0x0D1118).ignoresSafeArea())
+        .presentationDetents([.medium, .large])
     }
 }
 #endif
