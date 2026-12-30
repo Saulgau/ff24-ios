@@ -35,9 +35,10 @@ key $R 1 1.2; shot live-programm
 key $R 3 0.9; shot live-spaeter
 key $D 1 1.2; shot live-spaeter-runter
 key $BACK 1 1.5; shot live-zurueck-senderliste
-key $OK 1 5; shot live-vollbild
-sleep 6; shot live-vollbild-ohne-leiste
-key $D 1 4; shot live-umgeschaltet
+key $OK 1 1.5; shot live-vollbild
+sleep 7; shot live-vollbild-ohne-leiste
+key $D 1 1.5; shot live-umgeschaltet
+key $D 3 1.2; shot live-umgeschaltet3
 key $OK 1 3; shot live-zurueck-uebersicht
 key $L 1 1.5; shot live-leiste
 if [ "${ONLY_LIVE:-0}" = 1 ]; then

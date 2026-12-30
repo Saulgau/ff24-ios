@@ -99,17 +99,16 @@ struct Live6TV: View {
 
     // MARK: Übersicht
     private var content: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 28) {
-                HStack(alignment: .center, spacing: 36) {
-                    preview.frame(width: 680, height: 382)
-                    info.frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.trailing, 150)
-                guide
+        // Vorschau + Info bleiben oben stehen, nur das Programm scrollt (Simulatortest 30.12.: ganze Seite rutschte weg)
+        VStack(alignment: .leading, spacing: 24) {
+            HStack(alignment: .center, spacing: 36) {
+                preview.frame(width: 576, height: 324)
+                info.frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.leading, 30).padding(.trailing, TV6.pad).padding(.top, 84).padding(.bottom, 60)
+            .padding(.trailing, 150)
+            guide
         }
+        .padding(.leading, 30).padding(.trailing, TV6.pad).padding(.top, 46).padding(.bottom, 36)
     }
 
     private var preview: some View {
@@ -175,6 +174,7 @@ struct Live6TV: View {
                 Text("Programm").font(.tv(26, .bold)).foregroundColor(.white)
                 Text(LiveFmt.day.string(from: Date(timeIntervalSince1970: m.now))).font(.tv(17)).foregroundColor(TV6.text2)
             }
+            ScrollView(.vertical, showsIndicators: false) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: rowGap) {
                     Color.clear.frame(height: 30 - rowGap)
@@ -209,8 +209,11 @@ struct Live6TV: View {
                 .frame(width: guideW, alignment: .leading)
                 .onExitCommand(perform: prFocused ? { if let id = selCh { focus = .ch(id) } } : nil)
             }
+            .padding(.bottom, 8)
+            }
         }
         .padding(.vertical, 18).padding(.horizontal, 26)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: 22).fill(Color(hex: 0x0D1118)))
         .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
     }
@@ -366,6 +369,7 @@ struct LiveFull6TV: View {
         }
         .ignoresSafeArea()
         .onAppear { m.showBar() }
+        .onChange(of: m.cur?.id) { _ in m.showBar() }
     }
 }
 
