@@ -885,7 +885,9 @@ final class PlayerModel: NSObject, ObservableObject {
 
     func load(type: String, id: String, season: Int, ep: Int, start: Double) async {
         loading = true; error = nil; showNext = false; showSkip = false; nextDismissed = false; cues = []; cue = ""
-        stopCountdown(); visible = true; scrub = nil; pausedLong = false; focus = .play; touchedKey(false)
+        // 2026-12-30 Owner: bei „Nächste Folge“ keine aufploppende Steuerung – per Server einstellbar (app-config player.ui.*)
+        stopCountdown(); visible = going ? RemoteCfg.bool("player.ui.showOnNext", false) : RemoteCfg.bool("player.ui.showOnStart", true)
+        scrub = nil; pausedLong = false; focus = .play; touchedKey(false)
         sheet = .none; rated = false; rating = false; audioOpts = []; audioGroup = nil
         let token = UUID(); loadToken = token; failRetries = 0
         let path = "/beta/api.php?q=play&type=\(type)&id=" + API.enc(id) + (type == "s" ? "&season=\(season)&ep=\(ep)" : "")
@@ -1326,6 +1328,8 @@ final class PlayerModel: NSObject, ObservableObject {
         guard skipTo > 0 else { return }
         seekTo(skipTo); showSkip = false
         if focus == .skip { focus = .play }
+        // 2026-12-30 Owner: Intro/Rückblick überspringen → Steuerung bleibt zu (Server: player.ui.showOnSkip)
+        if !RemoteCfg.bool("player.ui.showOnSkip", false) { visible = false; pausedLong = false }
     }
 
     func toggleCc() { ccOn.toggle(); lastInput = Date() }
