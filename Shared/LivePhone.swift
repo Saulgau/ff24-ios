@@ -117,7 +117,10 @@ struct Live5: View {
         let span = max(0.5, LiveCfg.n("spanHPhone", 1.5)) * 3600
         let gw = width - 12 - chW - 8
         let pps = gw / CGFloat(span)
-        let t0 = m.now - max(0, LiveCfg.n("nowLeadMin", 0)) * 60   // Jetzt-Strich fest am Anfang (Owner 30.12.)
+        // Owner 30.12.: Handy startet 30 Min. vor jetzt (laufende Sendung lesbar), nach links bis 2 Std. zurück wischbar
+        let lead = max(0, LiveCfg.n("nowLeadMinPhone", 30)) * 60
+        let back = max(lead, max(0, LiveCfg.n("backHPhone", 2)) * 3600)
+        let t0 = m.now - back
         let end = m.ch.flatMap { $0.epg.map(\.e) }.max() ?? (m.now + span)
         let t1 = max(t0 + span, min(end, m.now + max(24, LiveCfg.n("hoursPhone", 48)) * 3600))
         let totalW = CGFloat(t1 - t0) * pps
@@ -144,8 +147,13 @@ struct Live5: View {
                     }
                 }
                 .frame(width: chW)
+                ScrollViewReader { sp in
                 ScrollView(.horizontal, showsIndicators: false) {
                     ZStack(alignment: .topLeading) {
+                        HStack(spacing: 0) {
+                            Color.clear.frame(width: CGFloat(back - lead) * pps, height: 1)
+                            Color.clear.frame(width: 1, height: 1).id("lvstart")
+                        }
                         VStack(alignment: .leading, spacing: gap) {
                             ZStack(alignment: .topLeading) {
                                 ForEach(stride(from: ceil((t0 + 300) / 1800) * 1800, to: t1, by: 1800).map { $0 }, id: \.self) { mk in
@@ -167,6 +175,9 @@ struct Live5: View {
                         }
                     }
                     .frame(width: totalW, alignment: .topLeading)
+                }
+                .onAppear { DispatchQueue.main.async { sp.scrollTo("lvstart", anchor: .leading) } }
+                .onChange(of: full) { on in if on { sp.scrollTo("lvstart", anchor: .leading) } }
                 }
                 .frame(width: gw)
             }
