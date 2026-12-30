@@ -457,6 +457,8 @@ struct Home6TV: View {
     @State private var heroIdx = 0
     @State private var last: String?
     @State private var activeRow: String?
+    @State private var rowLast: [String: String] = [:]
+    @State private var outside = false
     @State private var started = false
 
     /// Titelbild-Karte: Breite = Seite − Leiste − 2 × Rand − 70 (Nachbar lugt hervor), Seitenverhältnis 16 : 6,2, höchstens 58 % Höhe
@@ -476,14 +478,29 @@ struct Home6TV: View {
             }
             .scrollClipDisabled()
             .onChange(of: focus) { f in
-                guard let f else { return }
+                // Fokus war draußen (Leiste/Detail): beim Zurückkommen nicht umlenken
+                guard let f else { outside = true; return }
+                let free = outside; outside = false
                 last = f
                 if f.hasPrefix("hero.") {
+                    // nach oben ins Titelbild nur aus der ersten Reihe – sonst sprang die Seite aus Reihe 2 ganz nach oben
+                    if !free, let prev = activeRow, let first = rows.first?.id, prev != first, let a = rows.firstIndex(where: { $0.id == prev }) {
+                        let to = rows[a - 1].id
+                        if let want = rowLast[to] ?? rows[a - 1].items.first.map({ to + "|" + $0.key }) { focus = want; return }
+                    }
                     if let i = Int(f.dropFirst(5)) { heroIdx = i }
                     if activeRow != nil { activeRow = nil; withAnimation(.easeInOut(duration: 0.35)) { sp.scrollTo("top", anchor: .top) } }
                     return
                 }
                 let row = f.components(separatedBy: "|").first ?? ""
+                // Owner 30.12.: Reihenwechsel nie quer springen – immer genau die Nachbarreihe, dort das zuletzt gewählte bzw. erste Element
+                let ids = rows.map(\.id)
+                if !free, let prev = activeRow, prev != row, let a = ids.firstIndex(of: prev), let b = ids.firstIndex(of: row) {
+                    let to = ids[b > a ? a + 1 : a - 1]
+                    let want = rowLast[to] ?? rows.first(where: { $0.id == to })?.items.first.map { to + "|" + $0.key }
+                    if let want, want != f { focus = want; return }
+                }
+                rowLast[row] = f
                 if activeRow != row {
                     activeRow = row
                     // Reihe rutscht nach oben, Titel ca. 60 Punkte unter dem Rand
@@ -591,7 +608,8 @@ struct Home6TV: View {
                     Button { router.playItem(it) } label: { Cont6(it: it, p: p) }
                         .buttonStyle(Card6(radius: 12, scale: 1.08)).focused($focus, equals: fk)
                         .contextMenu { Menu4Items(it: it, cont: true) }
-                    Cont6Text(it: it, p: p)
+                    // Fokus 1.08 + 4-px-Rahmen ragt ~13 Punkte nach unten – Text rutscht mit, statt verdeckt zu werden
+                    Cont6Text(it: it, p: p).offset(y: focus == fk ? 14 : 0).animation(.easeOut(duration: 0.2), value: focus == fk)
                 }
             }
         case "top":
@@ -609,6 +627,7 @@ struct Home6TV: View {
                 .contextMenu { Menu4Items(it: it) }
                 Text([it.fsk.isEmpty ? "" : "FSK \(it.fsk)", it.year, it.genres.first ?? ""].filter { !$0.isEmpty }.joined(separator: " • "))
                     .font(.tv(15, .medium)).foregroundColor(TV6.text2).lineLimit(1).frame(width: TV6.pw, alignment: .leading)
+                    .offset(y: focus == fk ? 22 : 0).animation(.easeOut(duration: 0.2), value: focus == fk)
             }
         default:
             Button { router.open(it) } label: { Poster5TV(it: it, w: TV6.pw) }
