@@ -504,7 +504,7 @@ enum DebugScreen {
         let w = a[i + 1]
         for _ in 0..<60 where store.web.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
         switch w {
-        case "filme", "serien", "konto", "suche", "wuensche", "downloads", "doku", "merkliste": router.switchTab(w)
+        case "filme", "serien", "konto", "suche", "wuensche", "downloads", "doku", "merkliste", "live": router.switchTab(w)
         case "login": router.go(.login(register: false))
         case "detail-film":
             if let it = store.web.top.first(where: { !$0.isSeries && store.web.trailers[$0.id] != nil }) ?? store.web.films.first { router.open(it) }

@@ -300,6 +300,7 @@ struct TV6Root: View {
         case "doku": Grid6TV(kind: "doku")
         case "merkliste": Grid6TV(kind: "merkliste")
         case "suche": Search6TV()
+        case "live": Live6TV()
         case "konto": Settings6TV()
         case "support": SupportView().padding(.top, 60).padding(.horizontal, TV6.pad)
         case "kinder": KidsView().padding(.top, 60)
@@ -320,12 +321,16 @@ struct TV6Shell<Content: View>: View {
     @State private var userRail = false
     @State private var railMoved = false
 
-    static var known: [String] { ["suche", "home", "merkliste", "filme", "serien", "doku", "konto"] }
+    static var known: [String] { ["suche", "home", "live", "merkliste", "filme", "serien", "doku", "konto"] }
     private var currentTab: String { Self.known.contains(router.tab) ? router.tab : (router.tab == "support" ? "konto" : "home") }
     private var items: [(id: String, label: String, icon: String)] {
-        [("suche", "Suchen", "magnifyingglass"), ("home", "Startseite", "house.fill"), ("merkliste", "Meine Liste", "plus"),
-         ("filme", "Filme", "film"), ("serien", "Serien", "tv"), ("doku", "Dokus", "globe.europe.africa.fill"),
-         ("konto", "Einstellungen", "gearshape.fill")]
+        // 2026-12-30 Owner: Live TV wie Website-Leiste (unter Startseite), per Server abschaltbar (app-config live.on)
+        var a: [(id: String, label: String, icon: String)] = [("suche", "Suchen", "magnifyingglass"), ("home", "Startseite", "house.fill")]
+        if LiveCfg.on { a.append((id: "live", label: LiveCfg.title, icon: "play.tv")) }
+        a += [("merkliste", "Meine Liste", "plus"),
+              ("filme", "Filme", "film"), ("serien", "Serien", "tv"), ("doku", "Dokus", "globe.europe.africa.fill"),
+              ("konto", "Einstellungen", "gearshape.fill")]
+        return a
     }
     private var open: Bool { rail != nil }
 

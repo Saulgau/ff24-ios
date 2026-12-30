@@ -5,6 +5,9 @@ on:
       runner:
         description: macos-15 (Apple Silicon, schnell) oder macos-15-intel (falls arm64 überlastet)
         default: macos-15
+      nurlive:
+        description: "1 = nur Live-TV-Test (schnell)"
+        default: "0"
 jobs:
   test:
     runs-on: ${{ inputs.runner || 'macos-15' }}   # 2026-12-29: bei überlasteten arm64-Läufern macos-15-intel wählen
@@ -23,6 +26,8 @@ jobs:
       - name: Apple TV (Simulator) bauen
         run: xcodebuild -project FilmFrei24.xcodeproj -scheme FilmFrei24TV -sdk appletvsimulator -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" ; test ${PIPESTATUS[0]} -eq 0
       - name: Test
+        env:
+          ONLY_LIVE: ${{ inputs.nurlive }}
         run: tools/tvtest.sh
       - uses: actions/upload-artifact@v4
         if: always()

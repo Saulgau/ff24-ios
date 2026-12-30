@@ -207,6 +207,7 @@ struct PhoneRoot5: View {
                     case "nachrichten": MessagesView()
                     case "downloads": Downloads5()
                     case "wuensche-alt": WishesView()
+                    case "live": Live5()
                     default: EmptyView()
                     }
                 }.background(V5.bg.ignoresSafeArea())
@@ -220,7 +221,7 @@ struct PhoneRoot5: View {
         switch t {
         case "suche", "wuensche", "filme", "serien", "dokus": return t
         case "mein", "konto": return "mein"
-        case "kinder", "nachrichten", "downloads", "wuensche-alt": return t
+        case "kinder", "nachrichten", "downloads", "wuensche-alt", "live": return t
         default: return "home"
         }
     }
@@ -269,7 +270,7 @@ struct TabBar5: View {
     @EnvironmentObject var router: Router
     @ObservedObject private var kids = Kids.shared
     var body: some View {
-        let active = ["suche", "wuensche"].contains(router.tab) ? router.tab : (["home", "filme", "serien", "dokus"].contains(router.tab) ? "home" : "mein")
+        let active = ["suche", "wuensche"].contains(router.tab) ? router.tab : (["home", "filme", "serien", "dokus", "live"].contains(router.tab) ? "home" : "mein")
         HStack(spacing: 0) {
             tab("home", "house.fill", active)
             if !kids.on { tab("wuensche", "bolt.fill", active) }
@@ -349,6 +350,7 @@ struct Home5: View {
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                if LiveCfg.on { chip(LiveCfg.title, "play.tv") { router.switchTab("live") } }
                 chip("Serien", "tv") { router.switchTab("serien") }
                 chip("Filme", "film.fill") { router.switchTab("filme") }
                 chip("Dokus", "globe.europe.africa") { router.switchTab("dokus") }

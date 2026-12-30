@@ -28,6 +28,22 @@ run() { # run <name> <launch-args...>
 perl -e '$SIG{INT}="DEFAULT"; exec @ARGV' xcrun simctl io "$DEV" recordVideo --codec=h264 --force shots/tvtest.mp4 > shots/video.log 2>&1 &
 VID=$!
 sleep 2
+# 2026-12-30 Live TV (LiveTV6.swift): Übersicht, ▲▼ Sender, ▶ Programm, Zurück, OK Vollbild, ▲▼ umschalten, OK zurück
+run live; sleep 22; shot live-start
+key $D 2 0.8; sleep 2; shot live-sender3
+key $R 1 1.2; shot live-programm
+key $R 3 0.9; shot live-spaeter
+key $D 1 1.2; shot live-spaeter-runter
+key $BACK 1 1.5; shot live-zurueck-senderliste
+key $OK 1 5; shot live-vollbild
+sleep 6; shot live-vollbild-ohne-leiste
+key $D 1 4; shot live-umgeschaltet
+key $OK 1 3; shot live-zurueck-uebersicht
+key $L 1 1.5; shot live-leiste
+if [ "${ONLY_LIVE:-0}" = 1 ]; then
+  kill -INT $VID; for i in $(seq 30); do kill -0 $VID 2>/dev/null || break; sleep 1; done
+  xcrun simctl shutdown "$DEV"; xcrun simctl delete "$DEV"; ls -la shots; exit 0
+fi
 # 2026-12-29 Neue Apple-TV-Oberfläche (TV6.swift): alle Seiten wie Website ?tv=1
 # 1) Startseite: Titelbild-Karte, Reihen, Leiste
 run none; sleep 20; shot start
