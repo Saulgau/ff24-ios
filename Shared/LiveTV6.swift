@@ -19,6 +19,8 @@ struct Live6TV: View {
     @State private var full = false
     @State private var pvTok = 0
     @State private var focusedId: String?
+    /// nach dem Vollbild kurz keine Vorschau-Umschaltung (tvOS gibt den Fokus erst dem zuletzt gewählten Sender zurück)
+    @State private var holdUntil = Date.distantPast
 
     enum LF: Hashable { case ch(String), pr(String, Double) }
 
@@ -61,7 +63,9 @@ struct Live6TV: View {
         .onChange(of: ret) { _ in focus = .ch(m.cur?.id ?? m.ch.first?.id ?? "") }
         .onChange(of: focus) { f in onFocus(f) }
         .fullScreenCover(isPresented: $full, onDismiss: {
-            if let id = m.cur?.id { focus = .ch(id) }
+            // Owner 30.12.: im Vollbild umgeschaltet (z. B. VOX → NITRO) → nach dem Schließen bleibt NITRO, kein Rücksprung
+            holdUntil = Date().addingTimeInterval(1.5)
+            if let id = m.cur?.id { focus = .ch(id); mainAfter(0.2) { focus = .ch(id) }; mainAfter(0.6) { focus = .ch(id) } }
         }) {
             LiveFull6TV { full = false }
         }
@@ -78,9 +82,10 @@ struct Live6TV: View {
         switch f {
         case .ch(let id)?:
             selCh = id; selS = nil; focusedId = id
+            if full || Date() < holdUntil { return }
             let tok = pvTok
             mainAfter(LiveCfg.n("previewDelayMs", 900) / 1000) {
-                guard tok == pvTok, focusedId == id, !full, let c = m.ch.first(where: { $0.id == id }), m.cur?.id != id else { return }
+                guard tok == pvTok, focusedId == id, !full, Date() >= holdUntil, let c = m.ch.first(where: { $0.id == id }), m.cur?.id != id else { return }
                 m.tune(c)
             }
         case .pr(let id, let s)?:
@@ -92,6 +97,7 @@ struct Live6TV: View {
 
     private func pick(_ c: LiveCh) {
         pvTok += 1
+        holdUntil = .distantFuture
         if m.cur?.id != c.id { m.tune(c) }
         m.showBar()
         full = true
