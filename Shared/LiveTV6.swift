@@ -536,36 +536,58 @@ struct LiveProgInfo6TV: View {
     let now: Double
     @Environment(\.dismiss) private var dismiss
 
-    var body: some View {
+    private var when: String {
         let d = Date(timeIntervalSince1970: i.p.s)
-        let day = Calendar.current.isDate(d, inSameDayAs: Date(timeIntervalSince1970: now)) ? "Heute" : LiveFmt.day.string(from: d)
+        let today = Calendar.current.isDate(d, inSameDayAs: Date(timeIntervalSince1970: now))
+        let day: String = today ? "Heute" : LiveFmt.day.string(from: d)
+        return day + ", " + LiveFmt.t(i.p.s) + " – " + LiveFmt.t(i.p.e) + " Uhr"
+    }
+    private var desc: String { i.p.d.isEmpty ? "Keine weitere Beschreibung." : i.p.d }
+    private var descColor: Color { i.p.d.isEmpty ? Color(hex: 0x6B7280) : Color(hex: 0xDFE3E8) }
+    private var accent: LinearGradient { LinearGradient(colors: [LiveCfg.accent2, LiveCfg.accent], startPoint: .topLeading, endPoint: .bottomTrailing) }
+
+    private var head: some View {
+        HStack(spacing: 14) {
+            LiveLogo(c: i.c, font: .tv(12, .bold)).frame(width: 62, height: 34)
+                .frame(width: 78, height: 46).background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x0F131A)))
+            Text("\(i.c.nr)").font(.tv(15, .bold)).foregroundColor(Color(hex: 0x6B7280))
+            Text(i.c.name).font(.tv(19, .bold)).foregroundColor(TV6.text2).lineLimit(1)
+        }
+    }
+
+    // ganzer Text; sehr lange Beschreibungen werden kleiner statt abgeschnitten (kein Fokus zum Scrollen nötig)
+    private var text: some View {
+        Text(desc).font(.tv(22)).foregroundColor(descColor).lineSpacing(5)
+            .minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity, maxHeight: 560, alignment: .topLeading)
+    }
+
+    private var close: some View {
+        Button { dismiss() } label: {
+            Text("Schließen").font(.tv(20, .bold)).foregroundColor(.white).padding(.horizontal, 34).padding(.vertical, 14)
+                .background(Capsule().fill(accent))
+        }
+        .buttonStyle(Bare5TV())
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            head
+            Text(i.p.t).font(.tv(44, .heavy)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.7)
+            Text(when).font(.tv(20)).foregroundColor(TV6.text2)
+            text
+            close
+        }
+        .padding(.vertical, 44).padding(.horizontal, 56)
+        .frame(width: 1000, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 28).fill(Color(hex: 0x0D1118)))
+        .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+    }
+
+    var body: some View {
         ZStack {
             Color(hex: 0x05070C).opacity(0.75).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 14) {
-                    LiveLogo(c: i.c, font: .tv(12, .bold)).frame(width: 62, height: 34)
-                        .frame(width: 78, height: 46).background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x0F131A)))
-                    Text("\(i.c.nr)").font(.tv(15, .bold)).foregroundColor(Color(hex: 0x6B7280))
-                    Text(i.c.name).font(.tv(19, .bold)).foregroundColor(TV6.text2).lineLimit(1)
-                }
-                Text(i.p.t).font(.tv(44, .heavy)).foregroundColor(.white).lineLimit(2).minimumScaleFactor(0.7)
-                Text(day + ", " + LiveFmt.t(i.p.s) + " – " + LiveFmt.t(i.p.e) + " Uhr").font(.tv(20)).foregroundColor(TV6.text2)
-                // ganzer Text; sehr lange Beschreibungen werden kleiner statt abgeschnitten (kein Fokus zum Scrollen nötig)
-                Text(i.p.d.isEmpty ? "Keine weitere Beschreibung." : i.p.d)
-                    .font(.tv(22)).foregroundColor(i.p.d.isEmpty ? Color(hex: 0x6B7280) : Color(hex: 0xDFE3E8)).lineSpacing(5)
-                    .minimumScaleFactor(0.6)
-                    .frame(maxWidth: .infinity, maxHeight: 560, alignment: .topLeading)
-                    .fixedSize(horizontal: false, vertical: i.p.d.count < 600)
-                Button { dismiss() } label: {
-                    Text("Schließen").font(.tv(20, .bold)).foregroundColor(.white).padding(.horizontal, 34).padding(.vertical, 14)
-                        .background(Capsule().fill(LinearGradient(colors: [LiveCfg.accent2, LiveCfg.accent], startPoint: .topLeading, endPoint: .bottomTrailing)))
-                }
-                .buttonStyle(Bare5TV())
-            }
-            .padding(.vertical, 44).padding(.horizontal, 56)
-            .frame(width: 1000, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 28).fill(Color(hex: 0x0D1118)))
-            .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            card
         }
     }
 }

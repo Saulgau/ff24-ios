@@ -334,9 +334,14 @@ struct LiveProgInfo5: View {
     let now: Double
     @Environment(\.dismiss) private var dismiss
 
-    var body: some View {
+    private var when: String {
         let d = Date(timeIntervalSince1970: i.p.s)
-        let day = Calendar.current.isDate(d, inSameDayAs: Date(timeIntervalSince1970: now)) ? "Heute" : LiveFmt.day.string(from: d)
+        let today = Calendar.current.isDate(d, inSameDayAs: Date(timeIntervalSince1970: now))
+        let day: String = today ? "Heute" : LiveFmt.day.string(from: d)
+        return day + ", " + LiveFmt.t(i.p.s) + " – " + LiveFmt.t(i.p.e) + " Uhr"
+    }
+
+    var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
@@ -346,7 +351,7 @@ struct LiveProgInfo5: View {
                     Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundColor(.white).frame(width: 34, height: 34).background(Circle().fill(Color.white.opacity(0.12))) }
                 }
                 Text(i.p.t).font(.inter(26, .heavy)).foregroundColor(.white)
-                Text(day + ", " + LiveFmt.t(i.p.s) + " – " + LiveFmt.t(i.p.e) + " Uhr").font(.inter(14)).foregroundColor(V5.text2)
+                Text(when).font(.inter(14)).foregroundColor(V5.text2)
                 Text(i.p.d.isEmpty ? "Keine weitere Beschreibung." : i.p.d).font(.inter(15)).foregroundColor(Color(hex: 0xDFE3E8)).lineSpacing(4).padding(.top, 4)
             }
             .padding(20)
