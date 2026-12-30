@@ -27,7 +27,7 @@ final class Store: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(max(30, RemoteCfg.num("live.catalogS", 120)) * 1_000_000_000))
                 if Task.isCancelled { break }
-                RemoteCfg.refresh()
+                RemoteCfg.refresh(); PlayerRules.refresh()
                 await self?.refresh()
             }
         }

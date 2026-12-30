@@ -23,5 +23,6 @@ enum RemoteCfg {
     static func num(_ path: String, _ def: Double) -> Double { (val(path) as? NSNumber)?.doubleValue ?? def }
     static func bool(_ path: String, _ def: Bool) -> Bool { (val(path) as? Bool) ?? def }
     static func str(_ path: String) -> String? { val(path) as? String }
+    static func obj(_ path: String) -> [String: Any] { val(path) as? [String: Any] ?? [:] }
     static func strs(_ path: String) -> [String] { (val(path) as? [Any])?.compactMap { $0 as? String } ?? [] }
 }

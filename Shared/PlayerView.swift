@@ -886,8 +886,8 @@ final class PlayerModel: NSObject, ObservableObject {
     func load(type: String, id: String, season: Int, ep: Int, start: Double) async {
         loading = true; error = nil; showNext = false; showSkip = false; nextDismissed = false; cues = []; cue = ""
         // 2026-12-30 Owner: bei „Nächste Folge“ keine aufploppende Steuerung – per Server einstellbar (app-config player.ui.*)
-        stopCountdown(); visible = going ? RemoteCfg.bool("player.ui.showOnNext", false) : RemoteCfg.bool("player.ui.showOnStart", true)
-        scrub = nil; pausedLong = false; focus = .play; touchedKey(false)
+        stopCountdown(); scrub = nil; pausedLong = false; focus = .play; touchedKey(false)
+        rule(going ? "next" : "start")
         sheet = .none; rated = false; rating = false; audioOpts = []; audioGroup = nil
         let token = UUID(); loadToken = token; failRetries = 0
         let path = "/beta/api.php?q=play&type=\(type)&id=" + API.enc(id) + (type == "s" ? "&season=\(season)&ep=\(ep)" : "")
@@ -1051,7 +1051,7 @@ final class PlayerModel: NSObject, ObservableObject {
             if !playing { save(force: true) }
             pausedLong = false
             // 2026-12-27 Owner: Steuerung nur bei echter Pause zeigen – nicht, wenn nach dem Spulen kurz nachgeladen wird
-            if !playing && isPausedNow { visible = true }
+            if !playing && isPausedNow { rule("paused") }
             lastInput = Date(); updateNowPlaying()
         }
     }
@@ -1193,14 +1193,15 @@ final class PlayerModel: NSObject, ObservableObject {
         else { showSkip = false }
         // Knopf erscheint -> Fokus darauf, OK drückt ihn (nicht Pause)
         // Owner 2026-12-24: erscheint der Knopf, ist er immer ausgewählt (OK drückt ihn) – außer man spult gerade oder ein Menü ist offen
-        if showSkip && !wasSkip && (!visible || (scrub == nil && sheet == .none)) { focus = .skip }
+        if showSkip && !wasSkip && (!visible || (scrub == nil && sheet == .none)) { focus = .skip; rule("skipAppear") }
         if !showSkip && focus == .skip { focus = .play }
         if i.next != nil, dur > 120 {
             let creditsAt = i.credits ?? (dur - 25)
             let inCredits = t >= creditsAt
             if inCredits && !showNext && !nextDismissed {
                 showNext = true; if !visible || (scrub == nil && sheet == .none) { focus = .nextGo }
-                if playing { startCountdown() }
+                rule("credits")
+                if playing && RemoteCfg.bool("player.ui.autoNext", true) { startCountdown() }
             }
             if !inCredits {
                 nextDismissed = false
@@ -1219,14 +1220,14 @@ final class PlayerModel: NSObject, ObservableObject {
         guard player != nil || mpv != nil, !debugHold, error == nil, scrub == nil, !loading else { return }
         let idle = Date().timeIntervalSince(lastInput)
         if playing {
-            if visible && idle > (keyMode ? RemoteCfg.num("player.hideMsRemote", 5000) : RemoteCfg.num("player.hideMsTouch", 3000)) / 1000 { hideControls() }
+            if visible && idle > (ruleHideMs ?? (keyMode ? RemoteCfg.num("player.hideMsRemote", 5000) : RemoteCfg.num("player.hideMsTouch", 3000))) / 1000 { hideControls() }
         } else if countdown < 0, info != nil, idle > RemoteCfg.num("player.pauseInfoMs", 6000) / 1000, !pausedLong {
             hideControls(); pausedLong = true
         }
     }
 
     private func hideControls() {
-        visible = false
+        visible = false; ruleHideMs = nil
         if focus != .skip && focus != .nextGo { focus = .play }
     }
 
@@ -1263,7 +1264,8 @@ final class PlayerModel: NSObject, ObservableObject {
         save(force: true)
         guard info?.next != nil else { onClose?(); return }
         showNext = true; showSkip = false; focus = .nextGo; nextDismissed = false
-        if countdown < 0 { startCountdown() }
+        rule("ended")
+        if countdown < 0 && RemoteCfg.bool("player.ui.autoNext", true) { startCountdown() }
     }
 
     // ── Bedienung ──
@@ -1272,6 +1274,54 @@ final class PlayerModel: NSObject, ObservableObject {
     var keyEcho: Bool { Date().timeIntervalSince(lastKeyToggle) < 0.6 }
     private func touchedKey(_ k: Bool) { keyMode = k; lastInput = Date(); pausedLong = false }
     private func show(_ f: PF? = nil) { visible = true; pausedLong = false; if let f { focus = f }; lastInput = Date() }
+
+    // ── 2026-12-30 Owner: „wann kommt was“ vom Server (PlayerRules.swift: app-player.js / player.rules / Netflix-Vorgabe) ──
+    private var ruleHideMs: Double?
+    private var ruleDepth = 0
+    private func lage() -> [String: Any] {
+        #if os(tvOS)
+        let plat = "tvos"
+        #else
+        let plat = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        #endif
+        var o: [String: Any] = ["platform": plat, "visible": visible, "paused": isPausedNow, "keyMode": keyMode,
+                                "hasNext": info?.next != nil, "skipShown": showSkip, "nextShown": showNext,
+                                "pos": pos, "dur": dur, "menu": sheet != .none]
+        if let i = info { o["type"] = i.type; o["id"] = i.id; o["season"] = i.season ?? 0; o["ep"] = i.ep ?? 0; o["skipLabel"] = skipLabel }
+        return o
+    }
+    private func rulePF(_ s: String) -> PF? {
+        switch s {
+        case "play": return .play
+        case "seek": return .seek
+        case "skip": return showSkip ? .skip : nil
+        case "next": return showNext ? .nextGo : (info?.next != nil ? .next : nil)
+        case "rw": return .rw
+        case "ff": return .ff
+        case "restart": return .restart
+        case "cc": return .cc
+        case "set": return .set
+        case "close": return .close
+        default: return nil
+        }
+    }
+    private func rule(_ e: String) {
+        guard ruleDepth < 2 else { return }
+        ruleDepth += 1; defer { ruleDepth -= 1 }
+        let a = PlayerRules.decide(e, lage(), def: PlayerRules.netflix(e))
+        if let s = a.show {
+            if s { visible = true; pausedLong = false; lastInput = Date() } else { visible = false; pausedLong = false }
+        }
+        if let f = a.focus, let p = rulePF(f) { focus = p }
+        ruleHideMs = a.hideMs
+        switch a.action {
+        case "skip": if e != "skip" { skipIntro() }
+        case "next": if e != "next" { playNext() }
+        case "toggle": toggle()
+        case "close": onClose?()
+        default: break
+        }
+    }
 
     func toggle() {
         if let e = mpv {
@@ -1328,8 +1378,8 @@ final class PlayerModel: NSObject, ObservableObject {
         guard skipTo > 0 else { return }
         seekTo(skipTo); showSkip = false
         if focus == .skip { focus = .play }
-        // 2026-12-30 Owner: Intro/Rückblick überspringen → Steuerung bleibt zu (Server: player.ui.showOnSkip)
-        if !RemoteCfg.bool("player.ui.showOnSkip", false) { visible = false; pausedLong = false }
+        // 2026-12-30 Owner: Intro/Rückblick überspringen → Steuerung bleibt zu (Regel „skip“ vom Server)
+        rule("skip")
     }
 
     func toggleCc() { ccOn.toggle(); lastInput = Date() }
@@ -1506,12 +1556,14 @@ final class PlayerModel: NSObject, ObservableObject {
         let step: Double = repeatCount > 16 ? 60 : (repeatCount > 4 ? 30 : RemoteCfg.num("player.seekSeconds", 10))
         switch k {
         case .playPause:
+            let wasPaused = isPausedNow
             lastKeyToggle = Date(); toggle()
             #if FF24NEU
             // wie Netflix: Pause zeigt die Steuerung, Weiterspielen blendet sie sofort aus
             if isPausedNow { show() } else { visible = false; pausedLong = false; lastInput = Date() }
             #else
-            show()
+            // 2026-12-30: Regel vom Server (Vorgabe wie Netflix: Pause zeigt Steuerung, Weiter blendet aus)
+            show(); rule(wasPaused ? "resume" : "pause")
             #endif
         case .back:
             if scrub != nil { scrubTask?.cancel(); scrub = nil }
@@ -1520,7 +1572,8 @@ final class PlayerModel: NSObject, ObservableObject {
             else { onClose?() }
         case .ok:
             if !visible {
-                if let o = overlay(), focus == o || focus == .play || (tv6UI && focus == .seek) { activate(o) } else { toggle(); show(tv6UI ? .seek : .play) }
+                if let o = overlay(), focus == o || focus == .play || (tv6UI && focus == .seek) { activate(o) }
+                else { let wasPaused = isPausedNow; toggle(); show(tv6UI ? .seek : .play); rule(wasPaused ? "resume" : "pause") }
             } else { if repeatCount > 0 { return }; focus = PlayerFocus.valid(fctx(), focus); activate(focus) }
         case .left, .right:
             let d = k == .right ? step : -step
