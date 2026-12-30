@@ -346,7 +346,7 @@ struct LiveFull6TV: View {
             VStack(spacing: 0) {
                 HStack {
                     Spacer()
-                    if LiveCfg.b("clock", true) {
+                    if LiveCfg.fsClock(barVisible: m.barVisible) {
                         Text(LiveFmt.t(m.now)).font(.tv(36, .bold)).monospacedDigit().foregroundColor(.white).shadow(color: .black.opacity(0.7), radius: 8)
                     }
                 }

@@ -45,6 +45,11 @@ enum LiveCfg {
     }
     static var on: Bool { b("on", true) && (b("kids", false) || !KidsCfg.active) }
     static var title: String { s("title", "Live TV") }
+    /// Owner 30.12. 23:40: Uhr im Vollbild – "always" | "bar" (nur solange die Infoleiste da ist) | "off"
+    static func fsClock(barVisible: Bool) -> Bool {
+        guard b("clock", true) else { return false }
+        switch s("clockFs", "bar") { case "off": return false; case "always": return true; default: return barVisible }
+    }
     static var accent: Color { color(s("accent", "#A855F7"), 0xA855F7) }
     static var accent2: Color { color(s("accent2", "#7C3AED"), 0x7C3AED) }
     static func color(_ hex: String, _ def: UInt32) -> Color {

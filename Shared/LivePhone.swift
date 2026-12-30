@@ -258,7 +258,7 @@ struct LiveFull5: View {
                     .buttonStyle(Shrink5())
                     .opacity(m.barVisible ? 1 : 0)
                     Spacer()
-                    if LiveCfg.b("clock", true) {
+                    if LiveCfg.fsClock(barVisible: m.barVisible) {
                         Text(LiveFmt.t(m.now)).font(.inter(20, .bold)).monospacedDigit().foregroundColor(.white).shadow(color: .black.opacity(0.7), radius: 6)
                     }
                 }
