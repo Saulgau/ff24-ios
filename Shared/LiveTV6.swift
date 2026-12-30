@@ -103,8 +103,10 @@ struct Live6TV: View {
         VStack(alignment: .leading, spacing: 24) {
             HStack(alignment: .center, spacing: 36) {
                 preview.frame(width: 576, height: 324)
-                info.frame(maxWidth: .infinity, alignment: .leading)
+                // feste Höhe: Info mit unterschiedlich langen Texten darf das Programm darunter nicht verschieben (Owner 30.12. „hüpft“)
+                info.frame(maxWidth: .infinity, maxHeight: 324, alignment: .leading).clipped()
             }
+            .frame(height: 324)
             .padding(.trailing, 150)
             guide
         }
@@ -138,7 +140,7 @@ struct Live6TV: View {
                         Text("\(c.nr)").font(.tv(15, .bold)).foregroundColor(Color(hex: 0x6B7280))
                         Text(c.name).font(.tv(19, .bold)).foregroundColor(TV6.text2).lineLimit(1)
                     }
-                    Text(p?.t ?? c.name).font(.tv(44, .heavy)).foregroundColor(.white).lineLimit(2)
+                    Text(p?.t ?? c.name).font(.tv(42, .heavy)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
                     if let p {
                         Text(LiveFmt.line(p, now: m.now)).font(.tv(18)).foregroundColor(TV6.text2)
                         if live { LiveBarLine(pct: LiveFmt.pct(p, m.now), h: 5).frame(width: 520) }
