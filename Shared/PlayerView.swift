@@ -42,7 +42,7 @@ struct PlayerView: View {
                             Text(m.cue).font(pf(L.cueFont, .medium)).foregroundColor(.white).multilineTextAlignment(.center)
                                 .shadow(color: .black.opacity(v5 ? 0.95 : 0), radius: 2, y: 1).shadow(color: .black.opacity(v5 ? 0.7 : 0), radius: 6)
                                 .padding(.horizontal, 10).padding(.vertical, 4).background(Color.black.opacity(v5 ? 0 : 0.6))
-                                .padding(.bottom, (m.visible && !v5) ? L.cueUp : L.edge)   // v5: UT bleiben unten (Vorlage), auch wenn die Steuerung kommt
+                                .padding(.bottom, (m.visible && !v5) ? max(L.cueUp, L.cueBottom) : L.cueBottom)   // v5: UT bleiben unten (Vorlage), auch wenn die Steuerung kommt
                         }.frame(maxWidth: .infinity).allowsHitTesting(false)
                     }
                     #if os(tvOS) && FF24NEU
@@ -174,6 +174,9 @@ struct PLayout {
     /// Handy (quer oder hochkant)
     var phone: Bool { !tv && min(w, h) < 500 }
     var edge: CGFloat { tv ? 0 : (phone ? 16 : max(28, w * 0.045)) }
+    /// 2026-12-31 Owner: Untertitel am TV nie unten abschneiden (2. Zeile fehlte, Overscan) – Abstand zum Bildende,
+    /// per Server änderbar (app-config player.cueBottomTV, Standard 90 pt). Server-Notlösung für Build ≤ 43: vtt-pos.php
+    var cueBottom: CGFloat { tv ? CGFloat(RemoteCfg.num("player.cueBottomTV", 90)) : edge }
     var topBtn: CGFloat { (tv ? 64 : (phone ? 44 : 48)) * k }
     var topIcon: CGFloat { (tv ? 34 : (phone ? 24 : 26)) * k }
     var topGap: CGFloat { tv ? 20 * k : (phone ? min(14, w * 0.02) : 18 * k) }
