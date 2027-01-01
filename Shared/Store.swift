@@ -202,8 +202,9 @@ final class Store: ObservableObject {
             })
         }
         // Bald-Serie (noch keine fertige Folge): alle Staffeln zeigen, sonst nur Staffeln mit fertigen Folgen
+        // 2026-12-27 Owner: auch Staffeln ohne fertige Datei zeigen (Folgen „Bald verfügbar“), abschaltbar per "series.soonSeasons": false
         let ready = s.filter { $0.episodes.contains(where: \.ok) }
-        let s2 = ready.isEmpty ? s.filter { !$0.episodes.isEmpty } : ready
+        let s2 = (ready.isEmpty || RemoteCfg.bool("series.soonSeasons", true)) ? s.filter { !$0.episodes.isEmpty } : ready
         seasonCache[id] = s2
         return s2
     }

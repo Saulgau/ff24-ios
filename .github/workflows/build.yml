@@ -6,7 +6,7 @@ on:
         description: macos-15 (Apple Silicon) oder macos-15-intel (falls arm64 überlastet)
         default: macos-15
   push:
-    paths-ignore: ['cnl-safari/**', '.github/workflows/cnl-safari.yml', 'dateien/**', '.github/workflows/dateien.yml', 'scheitler/**', '.github/workflows/scheitler.yml', 'neu/**', '.github/workflows/neu.yml', 'neu-tv/**', '.github/workflows/neu-tv.yml', 'tiktok/**', '.github/workflows/tiktok.yml', 'tools/tvtest.sh', '.github/workflows/tvtest.yml']
+    paths-ignore: ['cnl-safari/**', '.github/workflows/cnl-safari.yml', 'dateien/**', '.github/workflows/dateien.yml', 'scheitler/**', '.github/workflows/scheitler.yml', 'neu/**', '.github/workflows/neu.yml', 'neu-tv/**', '.github/workflows/neu-tv.yml', 'tiktok/**', '.github/workflows/tiktok.yml', 'aufraeumen/**', '.github/workflows/aufraeumen.yml', 'tools/tvtest.sh', '.github/workflows/tvtest.yml']
 jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-15' }}   # 2026-12-29: bei überlasteten arm64-Läufern macos-15-intel wählen

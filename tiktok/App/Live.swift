@@ -75,6 +75,7 @@ final class LiveModel: ObservableObject {
     @Published var favorites: [String] = UserDefaults.standard.stringArray(forKey: "tt.liveFavs") ?? []
     @Published var status: [String: LiveStatus] = [:]
     @Published var checking: Set<String> = []
+    @Published var busy = false
     @Published var message = ""
     @Published var recs: [RecItem] = []
     @Published var saved: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "tt.savedRecs") ?? [])
@@ -118,19 +119,22 @@ final class LiveModel: ObservableObject {
         await refreshRecs()
     }
 
+    // 2026-12-27: Live wird jetzt AUF DEM HANDY aufgelöst (TikTok sperrt den Server). Nimmt @Name ODER geteilten Link.
     func watch(_ raw: String) async {
-        let u = Self.clean(raw)
-        message = ""
-        checking.insert(u)
-        defer { checking.remove(u) }
-        guard let s: LiveStatus = try? await LiveAPI.post("live/watch", ["user": u]) else { message = "Server nicht erreichbar."; return }
-        status[u] = s
-        guard s.ok else { message = s.error ?? "Fehler"; return }
-        guard s.live == true, let h = s.hls, let url = URL(string: h, relativeTo: TT.base)?.absoluteURL else {
-            message = "@\(u) ist gerade nicht live."; return
+        var display = Self.clean(raw)
+        if display.lowercased().hasPrefix("http") || display.contains("tiktok.com") { display = "live" }
+        guard !Self.clean(raw).isEmpty else { return }
+        message = "Suche Live …"
+        busy = true
+        defer { busy = false }
+        do {
+            let r = try await LiveResolver().resolve(raw)
+            if display != "live" { addFavorite(display) }
+            message = ""
+            player = PlayerInfo(user: display == "live" ? (r.title.isEmpty ? "live" : r.title) : display, url: r.hls, title: r.title)
+        } catch {
+            message = (error as? TTError)?.msg ?? error.localizedDescription
         }
-        addFavorite(u)
-        player = PlayerInfo(user: u, url: url, title: s.title ?? "")
     }
 
     func startRec(_ u: String) async -> String? {
@@ -213,15 +217,24 @@ struct LiveView: View {
             Text("Account").font(.headline)
             HStack {
                 Text("@").foregroundStyle(.secondary)
-                TextField("name oder Profil-Link", text: $m.input)
+                TextField("name oder geteilter Link", text: $m.input)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.go)
                     .onSubmit { Task { await m.watch(m.input) } }
+                if !m.input.isEmpty {
+                    Button { m.input = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(12)
             .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
             HStack(spacing: 10) {
                 Button { Task { await m.watch(m.input) } } label: {
-                    Label("Live ansehen", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 10)
+                    HStack(spacing: 8) {
+                        if m.busy { ProgressView().tint(.white) } else { Image(systemName: "play.fill") }
+                        Text(m.busy ? "Suche Live …" : "Live ansehen")
+                    }.font(.headline).frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
                 .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                 Button { m.addFavorite(m.input); Task { await m.check(m.input) }; m.input = "" } label: {
@@ -229,7 +242,7 @@ struct LiveView: View {
                 }
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
             }
-            .disabled(LiveModel.clean(m.input).isEmpty || m.checking.contains(LiveModel.clean(m.input)))
+            .disabled(LiveModel.clean(m.input).isEmpty || m.busy)
             Text("Nur der Stream: ohne Wasserzeichen, Kommentare und Geschenke. „Nur Host“ schneidet eingeladene Gäste weg.")
                 .font(.caption).foregroundStyle(.secondary)
         }

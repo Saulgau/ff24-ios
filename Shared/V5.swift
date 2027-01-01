@@ -8,20 +8,20 @@ import SwiftUI
 enum V5 {
     // Handy-Breite immer hochkant: nach dem Player (quer) lieferte UIScreen kurz die Querbreite → Detail-Poster riesig (Owner 2026-12-26)
     static var sw: CGFloat { min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) }
-    static let bg = Color(hex: 0x090D14)
-    static let card = Color(hex: 0x191E25)
-    static let chip = Color(hex: 0x191E25)
-    static let chipLine = Color(hex: 0x2E3540)
-    static let sheet = Color(hex: 0x1B2027)
-    static let section = Color(hex: 0x1B2230)
-    static let line = Color.white.opacity(0.14)
-    static let text2 = Color(hex: 0xAEB3B8)
-    static let text3 = Color(hex: 0x8197A4)
-    static let accent = Color(hex: 0xA855F7)
-    static let accent2 = Color(hex: 0x7C3AED)
-    static let badge = Color(hex: 0x2E3540)
-    static let link = Color(hex: 0xB88CFF)
-    static let red = Color(hex: 0xE5174A)
+    static var bg: Color { RemoteCfg.color("color.bg", Color(hex: 0x090D14)) }
+    static var card: Color { RemoteCfg.color("color.card", Color(hex: 0x191E25)) }
+    static var chip: Color { RemoteCfg.color("color.chip", Color(hex: 0x191E25)) }
+    static var chipLine: Color { RemoteCfg.color("color.chipLine", Color(hex: 0x2E3540)) }
+    static var sheet: Color { RemoteCfg.color("color.sheet", Color(hex: 0x1B2027)) }
+    static var section: Color { RemoteCfg.color("color.section", Color(hex: 0x1B2230)) }
+    static var line: Color { RemoteCfg.color("color.line", Color.white.opacity(0.14)) }
+    static var text2: Color { RemoteCfg.color("color.text2", Color(hex: 0xAEB3B8)) }
+    static var text3: Color { RemoteCfg.color("color.text3", Color(hex: 0x8197A4)) }
+    static var accent: Color { RemoteCfg.color("color.accent", Color(hex: 0xA855F7)) }
+    static var accent2: Color { RemoteCfg.color("color.accent2", Color(hex: 0x7C3AED)) }
+    static var badge: Color { RemoteCfg.color("color.badge", Color(hex: 0x2E3540)) }
+    static var link: Color { RemoteCfg.color("color.link", Color(hex: 0xB88CFF)) }
+    static var red: Color { RemoteCfg.color("color.red", Color(hex: 0xE5174A)) }
 }
 
 /// Owner „Buttons alles Mica-Effekt“: Glas-Knopf (System-Weichzeichner + milchiger Verlauf + Lichtkante).
@@ -55,6 +55,7 @@ func metaLong5(_ it: Item) -> String {
 func tag5(_ it: Item) -> String? {
     let week = Date().timeIntervalSince1970 - 7 * 86400
     if it.soon == 1 { return "Bald" }
+    if !it.lang.isEmpty { return "Nur \(it.lang)" }   // Owner 01.01.27: Titel ohne deutschen Ton kennzeichnen (api.php lang)
     if it.isSeries && it.ne.contains(where: { $0 > week }) { return "Neue Folge" }
     if it.isSeries && it.nf > week { return "Neu" }
     if !it.isSeries, let d = ISO8601DateFormatter.ymd.date(from: String(it.added.prefix(10))), d.timeIntervalSince1970 > week { return "Neu" }
@@ -65,25 +66,31 @@ extension ISO8601DateFormatter {
 }
 
 struct Badge5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let t: String; var size: CGFloat = 11
     var body: some View { Text(t).font(.inter(size - 1, .bold)).foregroundColor(.white).padding(.horizontal, 5).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: 3).fill(V5.badge)) }
 }
 struct MetaLine5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let it: Item; var size: CGFloat = 12
     var body: some View {
         HStack(spacing: 7) {
             if !it.fsk.isEmpty { Badge5(t: it.fsk, size: size) }
+            if !it.lang.isEmpty { Badge5(t: "Nur \(it.lang)", size: size) }   // Owner 01.01.27: auch im großen Titelbild
             Text(meta5(it)).font(.inter(size)).foregroundColor(V5.text2).lineLimit(1)
         }
     }
 }
 struct TagPill5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let t: String; var big = false
-    var body: some View { Text(t).font(.inter(big ? 11 : 9, .bold)).foregroundColor(.black).padding(.horizontal, 4).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: 3).fill(Color.white)) }
+    var body: some View { Text(tx(t)).font(.inter(big ? 11 : 9, .bold)).foregroundColor(.black).padding(.horizontal, 4).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: 3).fill(Color.white)) }
 }
 
 /// Owner: alle Poster gleich – textloses Poster (pc) + Logo unten, „Neu“ mittig unter dem Logo; ohne pc normales Poster.
 struct Poster5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let it: Item
     var w: CGFloat
     var h: CGFloat? = nil
@@ -111,14 +118,15 @@ struct Poster5: View {
                 }
             }
             .frame(width: w, height: h ?? w * 1.5)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
+            .clipShape(RoundedRectangle(cornerRadius: rcN("poster.radius", 6)))
+            .overlay(RoundedRectangle(cornerRadius: rcN("poster.radius", 6)).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
         }.buttonStyle(Shrink5())
     }
 }
 
 /// Downloads-Symbol oben rechts wie Vorlage (IMG_0654): weißes abgerundetes Feld, schmaler Balken darüber, Pfeil ausgespart
 struct DLIcon5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     var size: CGFloat = 24
     var body: some View {
         VStack(spacing: size * 0.08) {
@@ -132,12 +140,15 @@ struct DLIcon5: View {
 }
 
 struct Head5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let t: String
-    var body: some View { Text(t).font(.inter(18, .semibold)).foregroundColor(Color(hex: 0xE6E6E6)).padding(.leading, 22).padding(.top, 26).padding(.bottom, 10).frame(maxWidth: .infinity, alignment: .leading) }
+    var body: some View { Text(tx(t)).font(.inter(rcN("head.size", 18), .semibold)).foregroundColor(RemoteCfg.color("color.head", Color(hex: 0xE6E6E6))).padding(.leading, rcN("side", 22)).padding(.top, rcN("head.top", 26)).padding(.bottom, rcN("head.bottom", 10)).frame(maxWidth: .infinity, alignment: .leading) }
 }
 
 /// Lade-Kringel: Lila-Bogen mit Verlauf, nur das helle Ende rund (Owner: kein Punkt vorne).
 struct Spinner5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     var size: CGFloat = 36
     @State private var a = 0.0
     var body: some View {
@@ -151,6 +162,8 @@ struct Spinner5: View {
 }
 
 struct BackCircle5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     var action: () -> Void
     var body: some View {
         Button(action: action) { Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold)).foregroundColor(.white).frame(width: 30, height: 30).glass5() }.buttonStyle(Shrink5())
@@ -158,12 +171,14 @@ struct BackCircle5: View {
 }
 
 struct TopBar5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let title: String
     var back: (() -> Void)?
     var right: AnyView? = nil
     var body: some View {
         ZStack {
-            Text(title).font(.inter(17, .semibold)).foregroundColor(.white).lineLimit(1).padding(.horizontal, 50)
+            Text(tx(title)).font(.inter(17, .semibold)).foregroundColor(.white).lineLimit(1).padding(.horizontal, 50)
             HStack { if let back { BackCircle5(action: back) }; Spacer(); if let right { right } }
         }
         .padding(.horizontal, 22).frame(height: 56)
@@ -173,13 +188,14 @@ struct TopBar5: View {
 
 /// Weißer Hauptknopf (ABSPIELEN): volle Breite, 44 hoch, Großbuchstaben mit Sperrung.
 struct WhiteBtn5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let label: String; var icon: String? = "play.fill"; var enabled = true; let action: () -> Void
     var body: some View {
         Button { if enabled { action() } } label: {
             HStack(spacing: 8) {
                 if let icon, enabled { Image(systemName: icon).font(.system(size: 15, weight: .bold)) }
-                Text(label).font(.inter(15, .bold)).tracking(1.6)
-            }.foregroundColor(.black).frame(maxWidth: .infinity).frame(height: 44).background(Capsule().fill(Color.white.opacity(enabled ? 1 : 0.35)))
+                Text(tx(label)).font(.inter(15, .bold)).tracking(1.6)
+            }.foregroundColor(.black).frame(maxWidth: .infinity).frame(height: rcN("btn.height", 44)).background(Capsule().fill(Color.white.opacity(enabled ? 1 : 0.35)))
         }.buttonStyle(Shrink5())
     }
 }
@@ -187,6 +203,8 @@ struct WhiteBtn5: View {
 // MARK: - Hülle
 
 struct PhoneRoot5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var router: Router
     /// 2026-12-26 Owner: Tab-/Seitenwechsel darf nicht neu laden – Hauptseiten bleiben am Leben (Scrollstand, Bilder),
     /// werden nur ein-/ausgeblendet. Neu geladen wird nur beim App-Start oder per Runterziehen auf der Startseite.
@@ -266,6 +284,8 @@ struct House5: Shape {
 }
 
 struct TabBar5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @ObservedObject private var kids = Kids.shared
@@ -273,8 +293,8 @@ struct TabBar5: View {
         let active = ["suche", "wuensche"].contains(router.tab) ? router.tab : (["home", "filme", "serien", "dokus", "live"].contains(router.tab) ? "home" : "mein")
         HStack(spacing: 0) {
             tab("home", "house.fill", active)
-            if !kids.on { tab("wuensche", "bolt.fill", active) }
-            tab("suche", "magnifyingglass", active)
+            if !kids.on && RemoteCfg.on("tab.wuensche") { tab("wuensche", "bolt.fill", active) }
+            if RemoteCfg.on("tab.suche") { tab("suche", "magnifyingglass", active) }
             Button { router.switchTab("mein") } label: {
                 Avatar(user: store.user, size: 28).overlay(Circle().stroke(active == "mein" ? Color.white : .clear, lineWidth: 1.5)).frame(maxWidth: .infinity, minHeight: 54)
             }.buttonStyle(PressStyle())
@@ -299,6 +319,8 @@ struct TabBar5: View {
 private struct OffKey: PreferenceKey { static var defaultValue: CGFloat = 0; static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() } }
 
 struct Home5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @ObservedObject private var kids = Kids.shared
@@ -311,10 +333,10 @@ struct Home5: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     Color.clear.frame(height: 56)
-                    chips
+                    if RemoteCfg.on("chips") { chips }
                     if store.web.isEmpty { Spinner5(size: 40).frame(maxWidth: .infinity).frame(height: 420) }
                     else {
-                        if !heroes.isEmpty { HeroPager5(items: heroes, sw: sw) }
+                        if !heroes.isEmpty && RemoteCfg.on("hero") { HeroPager5(items: heroes, sw: sw) }
                         sections
                     }
                     Color.clear.frame(height: 110)
@@ -324,16 +346,16 @@ struct Home5: View {
             }
             .refreshable { await store.refresh() }   // Owner: Runterziehen auf der Startseite lädt neu
             HStack {
-                Text("Für dich").font(.inter(24, .bold)).foregroundColor(.white)
+                Text(tx("Für dich")).font(.inter(rcN("home.titleSize", 24), .bold)).foregroundColor(.white)
                 Spacer()
-                if !kids.on { Button { router.switchTab("downloads") } label: { DLIcon5() } }
+                if !kids.on && RemoteCfg.on("downloads") { Button { router.switchTab("downloads") } label: { DLIcon5() } }
             }
             .padding(.leading, 22).padding(.trailing, 26).frame(height: 56)
             .background(Group { if off < -20 { ZStack { Rectangle().fill(.regularMaterial); V5.bg.opacity(0.45) }.ignoresSafeArea(edges: .top) } })
         }
         .background(V5.bg.ignoresSafeArea())
-        .onAppear { if heroes.isEmpty { heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, 6) }; prefetch() }
-        .onChange(of: store.web.all.count) { _ in heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, 6); prefetch() }
+        .onAppear { if heroes.isEmpty { heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, Int(rcN("hero.count", 6))) }; prefetch() }
+        .onChange(of: store.web.all.count) { _ in heroes = heroPick(store.web.all.filter { !$0.doku && !$0.pc.isEmpty }, Int(rcN("hero.count", 6))); prefetch() }
     }
 
     /// Bilder der ersten Reihen + Weiterschauen schon laden, bevor man hinscrollt (Owner: „alles sofort da“)
@@ -351,11 +373,11 @@ struct Home5: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 if LiveCfg.on { chip(LiveCfg.title, "play.tv") { router.switchTab("live") } }
-                chip("Serien", "tv") { router.switchTab("serien") }
-                chip("Filme", "film.fill") { router.switchTab("filme") }
-                chip("Dokus", "globe.europe.africa") { router.switchTab("dokus") }
-                chip("Neu", nil) { router.list("filme", s: "neu") }
-                chip(kids.on ? "Kinder-Modus beenden" : "Kinder-Modus", nil) { router.switchTab("kinder") }
+                if RemoteCfg.on("chip.serien") { chip("Serien", "tv") { router.switchTab("serien") } }
+                if RemoteCfg.on("chip.filme") { chip("Filme", "film.fill") { router.switchTab("filme") } }
+                if RemoteCfg.on("chip.dokus") { chip("Dokus", "globe.europe.africa") { router.switchTab("dokus") } }
+                if RemoteCfg.on("chip.neu") { chip("Neu", nil) { router.list("filme", s: "neu") } }
+                if RemoteCfg.on("chip.kinder") { chip(kids.on ? "Kinder-Modus beenden" : "Kinder-Modus", nil) { router.switchTab("kinder") } }
             }.padding(.horizontal, 16)
         }.padding(.top, 4).padding(.bottom, 20)
     }
@@ -363,45 +385,99 @@ struct Home5: View {
         Button(action: a) {
             HStack(spacing: 7) {
                 if let ic { Image(systemName: ic).font(.system(size: 14)) }
-                Text(l).font(.inter(15, .medium))
+                Text(tx(l)).font(.inter(15, .medium))
             }.foregroundColor(.white).padding(.horizontal, 14).frame(height: 38)
             .background(Capsule().fill(V5.chip)).overlay(Capsule().stroke(V5.chipLine, lineWidth: 1))
         }.buttonStyle(Shrink5())
     }
 
+    /// Owner 2026-12-27: Reihen der Startseite vom Server ("home.rows"): Reihenfolge, weglassen, eigene Reihen.
+    /// Einträge: feste IDs (emp, cont, soon, list, newF, newS, topS, coll, topF, pop, doku, genres) oder eigene Reihe
+    /// {"title": "Weihnachten", "genre": "Animation" | "keys": ["f:123", "s:Abc"] | "search": "Weihnacht", "big": true, "n": 30}
+    static let defRows = ["emp", "cont", "soon", "list", "newF", "newS", "topS", "coll", "topF", "pop", "doku", "genres"]
+    private var rowSpecs: [(id: String, spec: [String: Any]?)] {
+        guard let l = RemoteCfg.list("home.rows") else { return Self.defRows.map { ($0, nil) } }
+        return l.enumerated().compactMap { i, v in
+            if let s = v as? String { return (s, nil) }
+            if let d = v as? [String: Any] { return ("custom\(i)", d) }
+            return nil
+        }
+    }
+
     @ViewBuilder private var sections: some View {
         let all = store.web.all
         let avail = all.filter { $0.soon == 0 && !$0.doku }
-        let dokus = all.filter { $0.soon == 0 && $0.doku }
         let taste = Taste5(store)
-        let emp = taste.mix(avail, "emp", n: 20)
-        Head5(t: "Empfehlungen für dich")
-        hrow { ForEach(emp) { Poster5(it: $0, w: 253, h: 377, big: true) } }
-        if !store.contItems.isEmpty { Head5(t: "Weiterschauen"); ContRow5() }
-        let soon = all.filter { $0.soon == 1 && !$0.doku }.sorted(by: byAdded)
-        if !soon.isEmpty { Head5(t: "Bald verfügbar"); hrow { ForEach(Array(soon.prefix(20))) { Poster5(it: $0, w: 253, h: 377, big: true) } } }
-        if !store.wlItems.isEmpty { Head5(t: "Meine Liste"); hrow { ForEach(Array(store.wlItems.prefix(30))) { Poster5(it: $0, w: 122) } } }
-        Head5(t: "Neu hinzugefügt")
-        hrow { ForEach(Array(store.web.films.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(30))) { Poster5(it: $0, w: 122) } }
-        Head5(t: "Neue Folgen")
-        hrow { ForEach(Array(store.web.series.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(20))) { Poster5(it: $0, w: 122) } }
-        // Owner: „Top 10“ heißt immer 10 – aus der Tagesliste, Rest mit unseren beliebtesten Titeln auffüllen
-        let topS = top10(series: true, avail)
-        if !topS.isEmpty { Head5(t: "Top 10 Serien heute in Deutschland"); TopRow5(items: topS) }
-        Collections5()
-        let topF = top10(series: false, avail)
-        if !topF.isEmpty { Head5(t: "Top 10 Filme heute in Deutschland"); TopRow5(items: topF) }
-        Head5(t: "Derzeit beliebt")
-        hrow { ForEach(taste.mix(avail.filter { $0.votes > 800 }, "pop")) { Poster5(it: $0, w: 122) } }
-        if !dokus.isEmpty { Head5(t: "Dokus"); hrow { ForEach(Array(dokus.sorted(by: byAdded).prefix(30))) { Poster5(it: $0, w: 122) } } }
-        // Genre-Reihen: Reihenfolge nach Geschmack (+ Tageszufall), Inhalt persönlich gemischt statt immer gleich sortiert
-        let counts = Dictionary(grouping: avail.flatMap(\.genres), by: { $0 }).mapValues(\.count).filter { $0.value >= 8 && !$0.key.hasPrefix("Dokument") }
-            .sorted { taste.genreWeight($0.key) * 2 + taste.jitter($0.key, "g") > taste.genreWeight($1.key) * 2 + taste.jitter($1.key, "g") }.prefix(12)
-        ForEach(Array(counts.enumerated()), id: \.element.key) { i, g in
-            Head5(t: g.key)
-            let l = taste.mix(avail.filter { $0.genres.contains(g.key) }, "g:" + g.key)
-            // Owner 2026-12-26: überall Hochformat-Poster, Querbild nur bei Weiterschauen
-            hrow { ForEach(l) { Poster5(it: $0, w: 122) } }
+        ForEach(rowSpecs, id: \.id) { r in
+            if let d = r.spec { customRow(d, all: all, taste: taste) }
+            else { row(r.id, all: all, avail: avail, taste: taste) }
+        }
+    }
+
+    @ViewBuilder private func customRow(_ d: [String: Any], all: [Item], taste: Taste5) -> some View {
+        let title = d["title"] as? String ?? ""
+        let big = d["big"] as? Bool ?? false
+        let n = (d["n"] as? Int) ?? 30
+        let ok = all.filter { $0.soon == 0 }
+        let l: [Item] = {
+            if let keys = d["keys"] as? [String] { return keys.compactMap { k in ok.first { $0.key == k } } }
+            if let g = d["genre"] as? String { return taste.mix(ok.filter { $0.genres.contains(g) && !$0.doku }, "c:" + g) }
+            if let q = d["search"] as? String { return searchItems(ok, q) }
+            return []
+        }()
+        if !l.isEmpty {
+            Head5(t: title)
+            hrow { ForEach(Array(l.prefix(n))) { Poster5(it: $0, w: big ? rcN("poster.bigW", 253) : rcN("poster.w", 122), h: big ? rcN("poster.bigW", 253) * 377 / 253 : nil, big: big) } }
+        }
+    }
+
+    @ViewBuilder private func row(_ id: String, all: [Item], avail: [Item], taste: Taste5) -> some View {
+        let pw = rcN("poster.w", 122), bw = rcN("poster.bigW", 253), bh = bw * 377 / 253
+        switch id {
+        case "emp":
+            Head5(t: "Empfehlungen für dich")
+            hrow { ForEach(taste.mix(avail, "emp", n: 20)) { Poster5(it: $0, w: bw, h: bh, big: true) } }
+        case "cont":
+            if !store.contItems.isEmpty { Head5(t: "Weiterschauen"); ContRow5() }
+        case "soon":
+            let soon = all.filter { $0.soon == 1 && !$0.doku }.sorted(by: byAdded)
+            if !soon.isEmpty { Head5(t: "Bald verfügbar"); hrow { ForEach(Array(soon.prefix(20))) { Poster5(it: $0, w: bw, h: bh, big: true) } } }
+        case "list":
+            if !store.wlItems.isEmpty { Head5(t: "Meine Liste"); hrow { ForEach(Array(store.wlItems.prefix(30))) { Poster5(it: $0, w: pw) } } }
+        case "newF":
+            Head5(t: "Neu hinzugefügt")
+            hrow { ForEach(Array(store.web.films.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(30))) { Poster5(it: $0, w: pw) } }
+        case "newS":
+            Head5(t: "Neue Folgen")
+            hrow { ForEach(Array(store.web.series.filter { $0.soon == 0 && !$0.doku }.sorted(by: byAdded).prefix(20))) { Poster5(it: $0, w: pw) } }
+        case "topS":
+            // Owner: „Top 10“ heißt immer 10 – aus der Tagesliste, Rest mit unseren beliebtesten Titeln auffüllen
+            let topS = top10(series: true, avail)
+            if !topS.isEmpty { Head5(t: "Top 10 Serien heute in Deutschland"); TopRow5(items: topS) }
+        case "coll":
+            Collections5()
+        case "topF":
+            let topF = top10(series: false, avail)
+            if !topF.isEmpty { Head5(t: "Top 10 Filme heute in Deutschland"); TopRow5(items: topF) }
+        case "pop":
+            Head5(t: "Derzeit beliebt")
+            hrow { ForEach(taste.mix(avail.filter { $0.votes > 800 }, "pop")) { Poster5(it: $0, w: pw) } }
+        case "doku":
+            let dokus = all.filter { $0.soon == 0 && $0.doku }
+            if !dokus.isEmpty { Head5(t: "Dokus"); hrow { ForEach(Array(dokus.sorted(by: byAdded).prefix(30))) { Poster5(it: $0, w: pw) } } }
+        case "genres":
+            // Genre-Reihen: Reihenfolge nach Geschmack (+ Tageszufall), Inhalt persönlich gemischt statt immer gleich sortiert
+            let hide = Set((RemoteCfg.list("home.hideGenres") as? [String]) ?? [])
+            let counts = Dictionary(grouping: avail.flatMap(\.genres), by: { $0 }).mapValues(\.count).filter { $0.value >= 8 && !$0.key.hasPrefix("Dokument") && !hide.contains($0.key) }
+                .sorted { taste.genreWeight($0.key) * 2 + taste.jitter($0.key, "g") > taste.genreWeight($1.key) * 2 + taste.jitter($1.key, "g") }.prefix(Int(rcN("home.genreRows", 12)))
+            ForEach(Array(counts.enumerated()), id: \.element.key) { i, g in
+                Head5(t: g.key)
+                let l = taste.mix(avail.filter { $0.genres.contains(g.key) }, "g:" + g.key)
+                // Owner 2026-12-26: überall Hochformat-Poster, Querbild nur bei Weiterschauen
+                hrow { ForEach(l) { Poster5(it: $0, w: pw) } }
+            }
+        default:
+            EmptyView()
         }
     }
 }
@@ -549,17 +625,18 @@ func qual5(_ q: String) -> String {
 }
 
 func hrow<C: View>(@ViewBuilder _ c: () -> C) -> some View {
-    ScrollView(.horizontal, showsIndicators: false) { LazyHStack(alignment: .top, spacing: 10) { c() }.padding(.horizontal, 22) }
+    ScrollView(.horizontal, showsIndicators: false) { LazyHStack(alignment: .top, spacing: rcN("row.gap", 10)) { c() }.padding(.horizontal, rcN("side", 22)) }
 }
 
 /// Titelkarten-Karussell: Karte (Breite − 56) × 520/384, Nachbarn am Rand, blättert nur per Wischen.
 struct HeroPager5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let items: [Item]
     let sw: CGFloat
     @EnvironmentObject var router: Router
     @State private var idx = 0
     var body: some View {
-        let cw = sw - 56, ch = cw * 520 / 384
+        let cw = sw - rcN("hero.inset", 56), ch = cw * rcN("hero.ratio", 520 / 384)
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
@@ -571,7 +648,7 @@ struct HeroPager5: View {
                                 LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black.opacity(0.82), location: 0.78), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
                                 VStack(spacing: 8) {
                                     LogoOrTitle(it: it, size: 24, align: .bottom).frame(width: 230, height: 84, alignment: .bottom)
-                                    if it.isSeries && !it.ne.isEmpty { Text("Neue Folgen jetzt verfügbar").font(.inter(13, .bold)).foregroundColor(.white) }
+                                    if it.isSeries && !it.ne.isEmpty { Text(tx("Neue Folgen jetzt verfügbar")).font(.inter(13, .bold)).foregroundColor(.white) }
                                     MetaLine5(it: it)
                                 }.padding(.bottom, 12).padding(.horizontal, 20)
                             }
@@ -587,6 +664,8 @@ struct HeroPager5: View {
 }
 
 struct ContRow5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     var body: some View {
@@ -633,6 +712,7 @@ func left5(_ it: Item, _ p: WatchProgress) -> String {
 /// Ohne bc das normale Querbild OHNE zusätzliches Logo (Titel ist dort schon im Bild) – nie doppelt.
 /// Weiterschauen-Bild: Serien zeigen das Bild der Folge, bei der man gerade ist (Owner 2026-12-27), Logo unten links
 struct ContArt5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let it: Item
     let p: WatchProgress
     @EnvironmentObject var store: Store
@@ -656,6 +736,8 @@ struct ContArt5: View {
 }
 
 struct LandArt5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let it: Item
     /// Owner: nirgends Bild mit eingedrucktem Titel – textloses Querbild, sonst textloses Poster (Ausschnitt), immer mit Logo
     private var clean: String { !it.bc.isEmpty ? it.bc : it.pc }
@@ -685,6 +767,8 @@ struct LandArt5: View {
 }
 
 struct Land5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let it: Item
     @EnvironmentObject var router: Router
     var body: some View {
@@ -703,6 +787,7 @@ struct Land5: View {
 
 /// Top 10: Karte 293×437, Zahl im Eck mit weichem Verlauf.
 struct TopRow5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let items: [Item]
     @EnvironmentObject var router: Router
     var body: some View {
@@ -728,6 +813,7 @@ struct TopRow5: View {
 
 /// Sammlungs-Block (statt Marken-Kacheln): Chips, großer Name, Unterzeile, MEHR ANZEIGEN, Poster 165×246.
 struct Collections5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @State private var sel = 0
@@ -752,7 +838,7 @@ struct Collections5: View {
             Text(c.t).font(.inter(40, .heavy)).foregroundColor(.white).padding(.top, 30)
             Text(c.line).font(.inter(15, .semibold)).foregroundColor(.white).padding(.top, 12)
             Button { router.list("filme", g: c.g) } label: {
-                Text("MEHR ANZEIGEN").font(.inter(14, .bold)).tracking(1.4).foregroundColor(.white).padding(.horizontal, 20).frame(height: 42).glass5(Capsule())
+                Text(tx("MEHR ANZEIGEN")).font(.inter(14, .bold)).tracking(1.4).foregroundColor(.white).padding(.horizontal, 20).frame(height: 42).glass5(Capsule())
             }.buttonStyle(Shrink5()).padding(.top, 16).padding(.bottom, 28)
             hrow { ForEach(items) { Poster5(it: $0, w: 165, h: 246, big: true) } }
         }
@@ -765,6 +851,8 @@ struct Collections5: View {
 // MARK: - Filme / Serien
 
 struct Grid5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let kind: String
     var g = ""
     var s = ""
@@ -816,6 +904,7 @@ struct Grid5: View {
 /// Vollbild-Auswahl (IMG_0678): dunkel verschwommen, Einträge mittig, ✕ unten.
 /// Ganzer Beschreibungstext im Vollbild (gleicher Look wie Picker5)
 struct TextSheet5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let sheet: TextSheet
     let close: () -> Void
     var body: some View {
@@ -833,6 +922,8 @@ struct TextSheet5: View {
 }
 
 struct Picker5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let options: [String]; let sel: String; let pick: (String) -> Void; let close: () -> Void
     var body: some View {
         ZStack(alignment: .bottom) {

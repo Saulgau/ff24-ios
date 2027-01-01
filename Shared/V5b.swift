@@ -7,6 +7,8 @@ import PhotosUI
 // MARK: - Detail (IMG_0683–0696, 0730)
 
 struct Detail5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let key: String
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
@@ -39,12 +41,13 @@ struct Detail5: View {
                         LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: V5.bg, location: 1)], startPoint: .top, endPoint: .bottom)
                     }
                     VStack(spacing: 0) {
-                        if let t = tag5(it) { TagPill5(t: t == "Neu" ? "Neu hinzugefügt" : t, big: true).padding(.bottom, 10) }
+                        if let t = tag5(it), !t.hasPrefix("Nur ") { TagPill5(t: t == "Neu" ? "Neu hinzugefügt" : t, big: true).padding(.bottom, 10) }   // Sprache steht unten als Kästchen
                         LogoOrTitle(it: it, size: 28, align: .center).frame(maxWidth: 260).frame(height: 84)
                         HStack(spacing: 5) {
                             if !it.fsk.isEmpty { big(it.fsk) }
                             if !it.quality.isEmpty { big(qual5(it.quality)) }   // Owner: echte Qualität (Full HD/HD/SD/4K), nicht immer „HD“
                             big("5.1")
+                            if !it.lang.isEmpty { big("Nur \(it.lang)") }
                         }.padding(.top, 12)
                         Text(metaLong5(it)).font(.inter(13)).foregroundColor(V5.text2).multilineTextAlignment(.center).padding(.top, 6)
                         if started, let lp {
@@ -84,7 +87,7 @@ struct Detail5: View {
                         }
                     }
                     // Owner 2026-12-27: kurzer Reiter (Extras) darf die Seite nicht nach oben springen lassen – Fläche bleibt hoch
-                    .frame(minHeight: UIScreen.main.bounds.height * 0.9, alignment: .top)
+                    .frame(minHeight: UIScreen.main.bounds.height * rcN("detail.tabMinH", 0.9), alignment: .top)
                     Color.clear.frame(height: 110)
                 }
                 .background(ScrollOffset5 { off = $0 })
@@ -133,7 +136,7 @@ struct Detail5: View {
         }
     }
 
-    private func big(_ t: String) -> some View { Text(t).font(.inter(13, .bold)).foregroundColor(.white).padding(.horizontal, 6).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: 4).fill(V5.badge)) }
+    private func big(_ t: String) -> some View { Text(tx(t)).font(.inter(13, .bold)).foregroundColor(.white).padding(.horizontal, 6).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: 4).fill(V5.badge)) }
 
     /// Owner: Beschreibung kleiner, max. 3 Zeilen mit „…“; Tippen öffnet den ganzen Text (Vollbild wie Staffel-Auswahl, ✕ unten)
     private func descText(_ t: String, title: String) -> some View {
@@ -150,7 +153,7 @@ struct Detail5: View {
                 Image(systemName: ic).font(.system(size: 22, weight: .semibold)).foregroundColor(tint).frame(height: 26)
                     .id(ic).transition(.asymmetric(insertion: .scale(scale: 0.3).combined(with: .opacity).animation(.spring(response: 0.35, dampingFraction: 0.55)),
                                                    removal: .scale(scale: 1.4).combined(with: .opacity).animation(.easeOut(duration: 0.15))))
-                Text(label).font(.inter(10, .medium)).foregroundColor(.white).multilineTextAlignment(.center)
+                Text(tx(label)).font(.inter(10, .medium)).foregroundColor(.white).multilineTextAlignment(.center)
             }.frame(minWidth: 76, minHeight: 60).contentShape(Rectangle())
             .animation(.spring(response: 0.35, dampingFraction: 0.6), value: ic)
         }.buttonStyle(Shrink5())
@@ -173,7 +176,7 @@ struct Detail5: View {
                     ForEach(tabs, id: \.self) { l in
                         Button { withAnimation(.easeOut(duration: 0.25)) { tab = l } } label: {
                             VStack(spacing: 0) {
-                                Text(l).font(.inter(14, .medium)).tracking(1.6).foregroundColor(l == sel ? .white : V5.text2).padding(.vertical, 10)
+                                Text(tx(l)).font(.inter(14, .medium)).tracking(1.6).foregroundColor(l == sel ? .white : V5.text2).padding(.vertical, 10)
                                 Rectangle().fill(l == sel ? Color.white : .clear).frame(height: 3)
                             }.fixedSize()
                         }
@@ -204,7 +207,7 @@ struct Detail5: View {
                     if store.user == nil { router.go(.login(register: false)); return }
                     let eps = seasons.first { $0.n == cur }?.episodes.filter(\.ok).map(\.n) ?? []
                     Task { let n = await dl.startSeason(id: it.id, season: cur, episodes: eps); router.toast = n == 0 ? "Alle Folgen sind schon heruntergeladen." : "\(n) Folgen werden heruntergeladen" }
-                } label: { HStack(spacing: 8) { Text("Alle downloaden").font(.inter(15)); Image(systemName: "arrow.down.to.line").font(.system(size: 15, weight: .semibold)) }.foregroundColor(.white) }
+                } label: { HStack(spacing: 8) { Text(tx("Alle downloaden")).font(.inter(15)); Image(systemName: "arrow.down.to.line").font(.system(size: 15, weight: .semibold)) }.foregroundColor(.white) }
             }
         }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
     }
@@ -214,14 +217,14 @@ struct Detail5: View {
         let title: String = e.title.isEmpty ? "Folge \(e.n)" : e.title
         let info: String = !e.ok ? "Bald verfügbar" : (e.min > 0 ? "\(e.min) Min." : "")
         return Button { if e.ok { router.playEpisode(it.id, cur, e.n, start: (ep != nil && ep!.pct < 95) ? ep!.pos : 0) } } label: {
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: rcN("ep.gap", 9)) {
                 HStack(spacing: 12) {
                     ZStack(alignment: .bottomLeading) {
                         V5.card
                         Img(url: e.thumb, fallback: it.card)
                         if e.ok { Image(systemName: "play.fill").font(.system(size: 12)).foregroundColor(.black).frame(width: 30, height: 30).background(Circle().fill(Color.white)).frame(maxWidth: .infinity, maxHeight: .infinity) }
-                        if let ep { ZStack(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.3)); Rectangle().fill(V5.accent).frame(width: 133 * CGFloat(max(3, min(100, ep.pct))) / 100) }.frame(height: 3) }
-                    }.frame(width: 133, height: 75).clipShape(RoundedRectangle(cornerRadius: 4))
+                        if let ep { ZStack(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.3)); Rectangle().fill(V5.accent).frame(width: rcN("ep.thumbW", 133) * CGFloat(max(3, min(100, ep.pct))) / 100) }.frame(height: 3) }
+                    }.frame(width: rcN("ep.thumbW", 133), height: rcN("ep.thumbW", 133) * 75 / 133).clipShape(RoundedRectangle(cornerRadius: 4))
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(e.n). \(title)").font(.inter(14, .bold)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
                         HStack(spacing: 6) {
@@ -232,8 +235,8 @@ struct Detail5: View {
                     Spacer()
                     if e.ok && !KidsCfg.active { EpisodeDownloadIcon(id: it.id, season: cur, ep: e.n) }
                 }
-                if !e.desc.isEmpty { Text(e.desc).font(.inter(13)).foregroundColor(V5.text2).lineLimit(3).multilineTextAlignment(.leading) }
-            }.padding(.horizontal, 20).padding(.vertical, 10)
+                if !e.desc.isEmpty && RemoteCfg.on("ep.desc") { Text(e.desc).font(.inter(13)).foregroundColor(V5.text2).lineLimit(Int(rcN("ep.descLines", 3))).multilineTextAlignment(.leading) }
+            }.padding(.horizontal, 20).padding(.vertical, rcN("ep.padV", 10))
         }.buttonStyle(PressStyle())
     }
 
@@ -254,11 +257,11 @@ struct Detail5: View {
                 HStack(spacing: 12) {
                     ZStack { V5.card; Img(url: it.card.isEmpty ? it.hero : it.card); Image(systemName: "play.fill").font(.system(size: 12)).foregroundColor(.black).frame(width: 30, height: 30).background(Circle().fill(Color.white)) }
                         .frame(width: 133, height: 75).clipShape(RoundedRectangle(cornerRadius: 4))
-                    VStack(alignment: .leading, spacing: 3) { Text("Trailer | \(it.title)").font(.inter(14, .bold)).foregroundColor(.white).lineLimit(2); Text("2 Min.").font(.inter(12)).foregroundColor(V5.text2) }
+                    VStack(alignment: .leading, spacing: 3) { Text("Trailer | \(it.title)").font(.inter(14, .bold)).foregroundColor(.white).lineLimit(2); Text(tx("2 Min.")).font(.inter(12)).foregroundColor(V5.text2) }
                     Spacer()
                 }
             }
-            Text("Schau dir den Trailer zu diesem Titel an.").font(.inter(13)).foregroundColor(V5.text2)
+            Text(tx("Schau dir den Trailer zu diesem Titel an.")).font(.inter(13)).foregroundColor(V5.text2)
         }.padding(20)
     }
 
@@ -269,11 +272,12 @@ struct Detail5: View {
             if !it.isSeries { field("Laufzeit:", dur5(it.min)) }
             field("Erscheinungsdatum:", it.isSeries ? [it.year, it.endYear].filter { !$0.isEmpty }.joined(separator: "–") : it.year)
             field("Genre:", it.genres.joined(separator: ", "))
-            if !it.fsk.isEmpty { Text("Altersfreigabe:").font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18); Badge5(t: it.fsk, size: 12).padding(.top, 5) }
-            Text("Verfügbar in den folgenden Formaten:").font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18)
+            field("Sprache:", it.lang.isEmpty ? "Deutsch" : "\(it.lang) (kein deutscher Ton)")
+            if !it.fsk.isEmpty { Text(tx("Altersfreigabe:")).font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18); Badge5(t: it.fsk, size: 12).padding(.top, 5) }
+            Text(tx("Verfügbar in den folgenden Formaten:")).font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18)
             HStack(spacing: 5) { Badge5(t: qual5(it.quality), size: 12); Badge5(t: "5.1", size: 12) }.padding(.top, 5)
             if !it.cast.isEmpty {
-                Text("Besetzung:").font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18)
+                Text(tx("Besetzung:")).font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18)
                 ForEach(it.cast.prefix(10), id: \.self) { Text($0).font(.inter(14)).foregroundColor(.white).padding(.top, 3) }
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 18)
@@ -291,6 +295,8 @@ struct UnevenRoundedTop: Shape {
 // MARK: - Suche (IMG_0716–0718)
 
 struct Search5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @State private var q = ""
     @FocusState private var focused: Bool
@@ -300,7 +306,7 @@ struct Search5: View {
             HStack(spacing: 12) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundColor(V5.text2)
-                    TextField("", text: $q, prompt: Text("Titel, Schauspieler oder Genre suchen").foregroundColor(V5.text2)).font(.inter(16)).foregroundColor(.white).focused($focused).submitLabel(.search)
+                    TextField("", text: $q, prompt: Text(tx("Titel, Schauspieler oder Genre suchen")).foregroundColor(V5.text2)).font(.inter(16)).foregroundColor(.white).focused($focused).submitLabel(.search)
                     if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(V5.text2) } }
                 }.padding(.horizontal, 12).frame(height: 44).background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x232A33)))
                 if focused || !q.isEmpty { Button("Abbrechen") { q = ""; focused = false }.font(.inter(16)).foregroundColor(.white) }
@@ -327,6 +333,7 @@ struct Search5: View {
     }
 }
 struct SearchCell5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let it: Item; let w: CGFloat
     @EnvironmentObject var router: Router
     var body: some View {
@@ -343,6 +350,8 @@ struct SearchCell5: View {
 // MARK: - Wünsche (live-now-Aufbau, IMG_0715)
 
 struct Wishes5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @State private var type = "movie"
@@ -358,7 +367,7 @@ struct Wishes5: View {
                 HStack(spacing: 8) {
                     ForEach([("movie", "Film"), ("tv", "Serie"), ("doku", "Doku")], id: \.0) { k, l in
                         Button { type = k; Task { await search() } } label: {
-                            Text(l).font(.inter(15, .medium)).foregroundColor(type == k ? .black : .white).padding(.horizontal, 18).frame(height: 38)
+                            Text(tx(l)).font(.inter(15, .medium)).foregroundColor(type == k ? .black : .white).padding(.horizontal, 18).frame(height: 38)
                                 .background(Capsule().fill(type == k ? Color.white : V5.chip)).overlay(Capsule().stroke(type == k ? .clear : V5.chipLine))
                         }.buttonStyle(Shrink5())
                     }
@@ -370,7 +379,7 @@ struct Wishes5: View {
                 }.padding(.horizontal, 12).frame(height: 44).background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x232A33))).padding(.horizontal, 22).padding(.top, 14)
                 if let r = res {
                     let w = (V5.sw - 44 - 20) / 3
-                    if r.isEmpty { Text("Keine Treffer gefunden.").font(.inter(15)).foregroundColor(V5.text2).padding(.horizontal, 22).padding(.top, 16) }
+                    if r.isEmpty { Text(tx("Keine Treffer gefunden.")).font(.inter(15)).foregroundColor(V5.text2).padding(.horizontal, 22).padding(.top, 16) }
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 10), count: 3), spacing: 14) {
                         ForEach(Array(r.prefix(18).enumerated()), id: \.offset) { _, o in
                             Button { if store.user == nil { router.go(.login(register: false)) } else { router.switchTab("wuensche-alt") } } label: {
@@ -435,7 +444,7 @@ struct Wishes5: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(o.s("title")).font(.inter(16, .bold)).foregroundColor(.white).lineLimit(2).multilineTextAlignment(.leading)
                     Text([o.s("year"), date.isEmpty ? "" : "gewünscht am \(date)"].filter { !$0.isEmpty }.joined(separator: " · ")).font(.inter(13)).foregroundColor(V5.text2).lineLimit(1)
-                    Text(label).font(.inter(12, .semibold)).foregroundColor(.white).padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(color)).padding(.top, 2)
+                    Text(tx(label)).font(.inter(12, .semibold)).foregroundColor(.white).padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(color)).padding(.top, 2)
                 }
                 Spacer(minLength: 0)
                 if st == "fulfilled" && hit != nil { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(V5.text2) }
@@ -448,6 +457,8 @@ struct Wishes5: View {
 // MARK: - Profil (IMG_0719, 0736) + Meine Liste (IMG_0720)
 
 struct Profile5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @ObservedObject private var kids = Kids.shared
@@ -478,6 +489,7 @@ struct Profile5: View {
                     row5("Benachrichtigungen", badge: store.unread > 0 ? "\(store.unread)" : nil) { router.switchTab("nachrichten") }
                     row5("App-Einstellungen") { router.go(.appsettings5) }
                     row5("Hilfe-Center") { router.go(.support) }
+                    RemotePages5()   // Owner 2026-12-27: zusätzliche Seiten vom Server
                     if store.user != nil { row5("Ausloggen", arrow: false) { askLogout = true } }
                     Text("Version: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")+\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")")
                         .font(.inter(15)).foregroundColor(V5.text2).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 20).padding(.top, 18)
@@ -496,7 +508,7 @@ func row5(_ l: String, badge: String? = nil, arrow: Bool = true, _ a: @escaping 
     Button(action: a) {
         VStack(spacing: 0) {
             HStack {
-                Text(l).font(.inter(15, .semibold)).foregroundColor(.white)
+                Text(tx(l)).font(.inter(15, .semibold)).foregroundColor(.white)
                 Spacer()
                 if let badge { Text(badge).font(.inter(12, .bold)).foregroundColor(.white).padding(.horizontal, 7).padding(.vertical, 1).background(Capsule().fill(V5.accent)) }
                 if arrow { Image(systemName: "chevron.right").font(.system(size: 15)).foregroundColor(V5.text2) }
@@ -507,13 +519,15 @@ func row5(_ l: String, badge: String? = nil, arrow: Bool = true, _ a: @escaping 
 }
 
 struct Dialog5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let title, text, cancel, ok: String
     let onCancel: () -> Void, onOk: () -> Void
     var body: some View {
         ZStack {
             Color.black.opacity(0.45).ignoresSafeArea().onTapGesture(perform: onCancel)
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.inter(19, .bold)).foregroundColor(.white)
+                Text(tx(title)).font(.inter(19, .bold)).foregroundColor(.white)
                 Text(text).font(.inter(15)).foregroundColor(V5.text2).padding(.top, 6)
                 HStack(spacing: 10) {
                     Button(action: onCancel) { Text(cancel).font(.inter(17, .medium)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 48).glass5(Capsule()) }.buttonStyle(Shrink5())
@@ -525,6 +539,8 @@ struct Dialog5: View {
 }
 
 struct MyList5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     var body: some View {
@@ -532,7 +548,7 @@ struct MyList5: View {
         ZStack(alignment: .top) {
             ScrollView {
                 Color.clear.frame(height: 64)
-                if store.wlItems.isEmpty { Text("Deine Liste ist leer. Tippe bei einem Titel auf „Meine Liste“, um ihn hier zu speichern.").font(.inter(15)).foregroundColor(V5.text2).multilineTextAlignment(.center).padding(.top, 120).padding(.horizontal, 20) }
+                if store.wlItems.isEmpty { Text(tx("Deine Liste ist leer. Tippe bei einem Titel auf „Meine Liste“, um ihn hier zu speichern.")).font(.inter(15)).foregroundColor(V5.text2).multilineTextAlignment(.center).padding(.top, 120).padding(.horizontal, 20) }
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 10), count: 3), spacing: 10) { ForEach(store.wlItems) { Poster5(it: $0, w: w, h: w * 187 / 125) } }.padding(.horizontal, 22)
                 Color.clear.frame(height: 110)
             }
@@ -547,11 +563,12 @@ func section5(_ t: String) -> some View {
     Text(t.uppercased()).font(.inter(11, .medium)).tracking(1.6).foregroundColor(V5.text2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 13).background(V5.section)
 }
 struct ToggleRow5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     let label: String; var sub: String? = nil; @Binding var on: Bool
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) { Text(label).font(.inter(15, .semibold)).foregroundColor(.white); if let sub { Text(sub).font(.inter(12)).foregroundColor(V5.text2) } }
+                VStack(alignment: .leading, spacing: 2) { Text(tx(label)).font(.inter(15, .semibold)).foregroundColor(.white); if let sub { Text(sub).font(.inter(12)).foregroundColor(V5.text2) } }
                 Spacer()
                 Toggle("", isOn: $on).labelsHidden().tint(V5.accent)
             }.frame(minHeight: 55).padding(.vertical, 6)
@@ -561,6 +578,8 @@ struct ToggleRow5: View {
 }
 
 struct AppSettings5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @ObservedObject var dl = Downloads.shared
@@ -580,7 +599,7 @@ struct AppSettings5: View {
                     VStack(alignment: .leading, spacing: 8) {
                         let free = dl.freeBytes, used = dl.items.reduce(Int64(0)) { $0 + $1.bytes }
                         let total = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeTotalCapacityKey]).volumeTotalCapacity).flatMap { $0.map(Int64.init) } ?? (free + used)
-                        Text("iPhone-Speicher").font(.inter(15, .semibold)).foregroundColor(.white)
+                        Text(tx("iPhone-Speicher")).font(.inter(15, .semibold)).foregroundColor(.white)
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
                                 Rectangle().fill(Color(hex: 0x3A4150))
@@ -597,10 +616,12 @@ struct AppSettings5: View {
             if askDel { Dialog5(title: "Alle Downloads löschen?", text: "Alle heruntergeladenen Filme und Folgen werden von diesem Gerät entfernt.", cancel: "Abbrechen", ok: "Löschen", onCancel: { askDel = false }, onOk: { askDel = false; dl.removeAll() }) }
         }.background(V5.bg.ignoresSafeArea())
     }
-    private func legend(_ c: Color, _ t: String) -> some View { HStack(spacing: 8) { Rectangle().fill(c).frame(width: 12, height: 12); Text(t).font(.inter(13)).foregroundColor(.white) } }
+    private func legend(_ c: Color, _ t: String) -> some View { HStack(spacing: 8) { Rectangle().fill(c).frame(width: 12, height: 12); Text(tx(t)).font(.inter(13)).foregroundColor(.white) } }
 }
 
 struct Konto5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @State private var mail = false
@@ -613,8 +634,8 @@ struct Konto5: View {
                     KontoEdit5()
                     section5("Anmeldung")
                     VStack(alignment: .leading, spacing: 6) {
-                        if store.user?.hasPassword == true { Text("Passwort: **********").font(.inter(15, .semibold)).foregroundColor(.white) }
-                        Button { router.go(.settings) } label: { Text("Passwort ändern").font(.inter(15, .semibold)).foregroundColor(V5.link) }.padding(.top, 4)
+                        if store.user?.hasPassword == true { Text(tx("Passwort: **********")).font(.inter(15, .semibold)).foregroundColor(.white) }
+                        Button { router.go(.settings) } label: { Text(tx("Passwort ändern")).font(.inter(15, .semibold)).foregroundColor(V5.link) }.padding(.top, 4)
                     }.padding(.horizontal, 16).padding(.vertical, 14)
                     section5("Mitgliedschaft")
                     row5(store.user?.label.isEmpty == false ? store.user!.label : (store.user?.tier == "user" ? "FilmFrei24 Kostenlos" : "FilmFrei24 Unterstützer")) { router.browser("\(BASE)/#/konto") }
@@ -623,7 +644,7 @@ struct Konto5: View {
                     row5("Weiterschauen leeren") { confirm = ("clear", "Weiterschauen leeren") }
                     row5("Angeschaut-Liste leeren") { confirm = ("clear_watched", "Angeschaut-Liste leeren") }
                     row5("Konto löschen") { router.browser("\(BASE)/#/konto") }
-                    Text("Informationen zum Verwalten oder Löschen deines Kontos findest du auf filmfrei24.com unter Konto.").font(.inter(12)).foregroundColor(V5.text2).padding(20)
+                    Text(tx("Informationen zum Verwalten oder Löschen deines Kontos findest du auf filmfrei24.com unter Konto.")).font(.inter(12)).foregroundColor(V5.text2).padding(20)
                     Color.clear.frame(height: 110)
                 }
             }
@@ -642,6 +663,7 @@ struct Konto5: View {
 /// 2026-12-26 Owner: „Konto bearbeiten“ – Profilbild, Name und E-Mail (nur mit Code an die neue Adresse), alles auf dem Server
 /// (app.php profile_update / email_change_request / email_change_confirm, Bild über avatar_upload.php) → gilt auf Website und allen Apps.
 struct KontoEdit5: View {
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var store: Store
     @EnvironmentObject var router: Router
     @State private var name = ""
@@ -658,14 +680,14 @@ struct KontoEdit5: View {
                     Image(systemName: "camera.fill").font(.system(size: 13)).foregroundColor(.black).frame(width: 30, height: 30).background(Circle().fill(Color.white))
                 }
             }.padding(.top, 20)
-            Text("Profilbild ändern").font(.inter(13, .medium)).foregroundColor(V5.link).padding(.top, 8)
+            Text(tx("Profilbild ändern")).font(.inter(13, .medium)).foregroundColor(V5.link).padding(.top, 8)
 
             field("Name") {
-                TextField("", text: $name, prompt: Text("Dein Name").foregroundColor(V5.text2)).textContentType(.name).submitLabel(.done).onSubmit(saveName)
+                TextField("", text: $name, prompt: Text(tx("Dein Name")).foregroundColor(V5.text2)).textContentType(.name).submitLabel(.done).onSubmit(saveName)
             } action: { if name.trimmingCharacters(in: .whitespaces) != (store.user?.name ?? "") { pill("Speichern", saveName) } }
 
             field("E-Mail") {
-                TextField("", text: $mail, prompt: Text("name@beispiel.de").foregroundColor(V5.text2)).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("", text: $mail, prompt: Text(tx("name@beispiel.de")).foregroundColor(V5.text2)).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
             } action: { if !mail.isEmpty && mail.lowercased() != (store.user?.email ?? "").lowercased() && codeFor != mail.lowercased() { pill("Ändern", askMail) } }
 
             if !codeFor.isEmpty {
@@ -704,7 +726,7 @@ struct KontoEdit5: View {
 
     private func field<F: View, A: View>(_ label: String, @ViewBuilder _ f: () -> F, @ViewBuilder action: () -> A) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.inter(12, .medium)).foregroundColor(V5.text2)
+            Text(tx(label)).font(.inter(12, .medium)).foregroundColor(V5.text2)
             HStack(spacing: 10) {
                 f().font(.inter(16)).foregroundColor(.white)
                 action()
@@ -712,7 +734,7 @@ struct KontoEdit5: View {
         }.padding(.horizontal, 16).padding(.top, 18)
     }
     private func pill(_ t: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Text(t).font(.inter(13, .bold)).foregroundColor(.black).padding(.horizontal, 14).frame(height: 32).background(Capsule().fill(Color.white)) }.buttonStyle(Shrink5())
+        Button(action: a) { Text(tx(t)).font(.inter(13, .bold)).foregroundColor(.black).padding(.horizontal, 14).frame(height: 32).background(Capsule().fill(Color.white)) }.buttonStyle(Shrink5())
     }
     private func saveName() {
         let n = name.trimmingCharacters(in: .whitespaces)
@@ -742,6 +764,8 @@ struct KontoEdit5: View {
 }
 
 struct Downloads5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @EnvironmentObject var router: Router
     @ObservedObject var dl = Downloads.shared
     @State private var open: String? = nil
@@ -755,8 +779,8 @@ struct Downloads5: View {
             if dl.items.isEmpty {
                 VStack(spacing: 0) {
                     Image(systemName: "arrow.down.to.line").font(.system(size: 34)).foregroundColor(V5.text2).frame(width: 84, height: 84).overlay(Circle().stroke(V5.text2, lineWidth: 2))
-                    Text("Du hast keine Downloads").font(.inter(16, .bold)).foregroundColor(.white).padding(.top, 20)
-                    Text("Filme und Serien, die downgeloadet wurden, werden hier angezeigt.").font(.inter(14)).foregroundColor(V5.text2).multilineTextAlignment(.center).padding(.top, 8)
+                    Text(tx("Du hast keine Downloads")).font(.inter(16, .bold)).foregroundColor(.white).padding(.top, 20)
+                    Text(tx("Filme und Serien, die downgeloadet wurden, werden hier angezeigt.")).font(.inter(14)).foregroundColor(V5.text2).multilineTextAlignment(.center).padding(.top, 8)
                 }.padding(.horizontal, 40).frame(maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -818,6 +842,8 @@ struct Downloads5: View {
 // MARK: - Anmeldung (IMG_0737–0743)
 
 struct Login5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     var register0 = false
     var onSkip: (() -> Void)? = nil
     var onDone: (() -> Void)? = nil
@@ -858,15 +884,15 @@ struct Login5: View {
             }.padding(.horizontal, 6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).clipped()
             LinearGradient(stops: [.init(color: V5.bg.opacity(0.15), location: 0), .init(color: V5.bg.opacity(0.5), location: 0.32), .init(color: V5.bg, location: 0.5)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             VStack(spacing: 0) {
-                HStack(spacing: 12) { BrandMark(size: 54); Text("FilmFrei24").font(.inter(40, .heavy)).foregroundColor(.white) }
-                Text("Streame Filme, Serien und Dokus – kostenlos und ohne Abo").font(.inter(22, .semibold)).foregroundColor(.white).multilineTextAlignment(.center).padding(.top, 18)
-                Text("Erstelle und verwalte dein Konto unter").font(.inter(14)).foregroundColor(.white).padding(.top, 34)
-                Text("filmfrei24.com").font(.inter(20, .medium)).foregroundColor(V5.link).padding(.top, 4)
+                HStack(spacing: 12) { BrandMark(size: 54); Text(tx("FilmFrei24")).font(.inter(40, .heavy)).foregroundColor(.white) }
+                Text(tx("Streame Filme, Serien und Dokus – kostenlos und ohne Abo")).font(.inter(22, .semibold)).foregroundColor(.white).multilineTextAlignment(.center).padding(.top, 18)
+                Text(tx("Erstelle und verwalte dein Konto unter")).font(.inter(14)).foregroundColor(.white).padding(.top, 34)
+                Text(tx("filmfrei24.com")).font(.inter(20, .medium)).foregroundColor(V5.link).padding(.top, 4)
                 WhiteBtn5(label: "EINLOGGEN", icon: nil) { register = false; step = 1 }.padding(.top, 16)
                 if let onSkip {
-                    Button(action: onSkip) { Text("OHNE KONTO WEITER").font(.inter(15, .bold)).tracking(1.6).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 44).glass5(Capsule()) }.buttonStyle(Shrink5()).padding(.top, 10)
+                    Button(action: onSkip) { Text(tx("OHNE KONTO WEITER")).font(.inter(15, .bold)).tracking(1.6).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 44).glass5(Capsule()) }.buttonStyle(Shrink5()).padding(.top, 10)
                 }
-                Button { register = true; step = 1 } label: { Text("Noch kein Konto? Kostenlos registrieren").font(.inter(14, .medium)).foregroundColor(V5.text2) }.padding(.top, 14)
+                Button { register = true; step = 1 } label: { Text(tx("Noch kein Konto? Kostenlos registrieren")).font(.inter(14, .medium)).foregroundColor(V5.text2) }.padding(.top, 14)
             }.padding(.horizontal, 22).padding(.bottom, 22)
         }
     }
@@ -874,12 +900,12 @@ struct Login5: View {
     private var sheet: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
-                HStack(spacing: 10) { BrandMark(size: 34); Text("FilmFrei24").font(.inter(26, .heavy)).foregroundColor(.white) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(spacing: 10) { BrandMark(size: 34); Text(tx("FilmFrei24")).font(.inter(26, .heavy)).foregroundColor(.white) }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 BackCircle5 { err = nil; if step == 1 && onSkip == nil { if !router.path.isEmpty { router.path.removeLast() } } else { step = step == 3 ? 1 : step - 1 } }.padding(.leading, 16).padding(.top, 10)
             }.frame(height: 150)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 6) { BrandMark(size: 26); Text("FilmFrei24-Konto").font(.inter(15, .bold)).foregroundColor(.black) }
+                    HStack(spacing: 6) { BrandMark(size: 26); Text(tx("FilmFrei24-Konto")).font(.inter(15, .bold)).foregroundColor(.black) }
                     switch step {
                     case 1:
                         h(register ? "Erstelle dein Konto, um fortzufahren" : "Gib deine E-Mail-Adresse ein, um fortzufahren")
@@ -897,15 +923,15 @@ struct Login5: View {
                         h(register ? "Passwort festlegen" : "Passwort eingeben")
                         p(register ? "Lege ein Passwort für dein FilmFrei24-Konto fest:" : "Logge dich mit deinem FilmFrei24-Konto unter Verwendung deiner E-Mail-Adresse ein:")
                         Button { err = nil; step = 1 } label: {
-                            (Text(email).font(.inter(14, .bold)).foregroundColor(Color(hex: 0x1B1B1F)) + Text(" (bearbeiten)").font(.inter(14, .medium)).foregroundColor(Color(hex: 0x6D28D9))).multilineTextAlignment(.leading)
+                            (Text(email).font(.inter(14, .bold)).foregroundColor(Color(hex: 0x1B1B1F)) + Text(tx(" (bearbeiten)")).font(.inter(14, .medium)).foregroundColor(Color(hex: 0x6D28D9))).multilineTextAlignment(.leading)
                         }.padding(.top, 4)
                         field("Passwort", $pass, secure: true)
-                        Text("(Groß- und Kleinschreibung beachten)").font(.inter(11)).foregroundColor(Color(hex: 0x6B6B73)).padding(.top, 6)
+                        Text(tx("(Groß- und Kleinschreibung beachten)")).font(.inter(11)).foregroundColor(Color(hex: 0x6B6B73)).padding(.top, 6)
                         errView
                         black(busy ? "Bitte warten …" : register ? "Konto erstellen" : "Einloggen") { Task { await submit() } }
                         VStack(alignment: .leading, spacing: 0) {
                             Button { withAnimation(.easeInOut(duration: 0.25)) { moreInfo.toggle() } } label: {
-                                HStack(spacing: 8) { Text("Weitere Infos zum FilmFrei24-Konto").font(.inter(14, .medium)); Image(systemName: moreInfo ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.system(size: 9)) }.foregroundColor(Color(hex: 0x6D28D9))
+                                HStack(spacing: 8) { Text(tx("Weitere Infos zum FilmFrei24-Konto")).font(.inter(14, .medium)); Image(systemName: moreInfo ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.system(size: 9)) }.foregroundColor(Color(hex: 0x6D28D9))
                             }
                             if moreInfo { infoText.padding(.top, 14).padding(.bottom, 8) }
                         }.padding(.vertical, moreInfo ? 16 : 0).padding(.horizontal, moreInfo ? 16 : 0)
@@ -919,7 +945,7 @@ struct Login5: View {
                         errView
                         black(busy ? "Bitte warten …" : "Weiter") { Task { await codeLogin() } }
                         outline("Abbrechen") { err = nil; step = 1 }
-                        Text("Ungültiger Code oder hast du keine E-Mail erhalten?").font(.inter(13)).foregroundColor(Color(hex: 0x3A3A40)).padding(.top, 18)
+                        Text(tx("Ungültiger Code oder hast du keine E-Mail erhalten?")).font(.inter(13)).foregroundColor(Color(hex: 0x3A3A40)).padding(.top, 18)
                         link("Erneut senden") { Task { await requestCode() } }
                     }
                 }.padding(24)
@@ -934,8 +960,8 @@ struct Login5: View {
 
     private var infoText: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Ein Konto für alle Geräte").font(.inter(15, .semibold)).foregroundColor(Color(hex: 0x4A4A52))
-            Text("Mit deinem FilmFrei24-Konto meldest du dich auf iPhone, iPad, Apple TV, Android und im Browser an – Meine Liste und Weiterschauen sind überall gleich.").font(.inter(13)).foregroundColor(Color(hex: 0x6B6B73)).lineSpacing(4)
+            Text(tx("Ein Konto für alle Geräte")).font(.inter(15, .semibold)).foregroundColor(Color(hex: 0x4A4A52))
+            Text(tx("Mit deinem FilmFrei24-Konto meldest du dich auf iPhone, iPad, Apple TV, Android und im Browser an – Meine Liste und Weiterschauen sind überall gleich.")).font(.inter(13)).foregroundColor(Color(hex: 0x6B6B73)).lineSpacing(4)
         }
     }
 
@@ -953,15 +979,15 @@ struct Login5: View {
         }
     }
 
-    private func h(_ t: String) -> some View { Text(t).font(.inter(26, .semibold)).foregroundColor(Color(hex: 0x1B1B1F)).padding(.top, 26) }
-    private func p(_ t: String) -> some View { Text(t).font(.inter(14)).foregroundColor(Color(hex: 0x3A3A40)).padding(.top, 12) }
-    private func link(_ t: String, _ a: @escaping () -> Void) -> some View { Button(action: a) { Text(t).font(.inter(14, .medium)).foregroundColor(Color(hex: 0x6D28D9)) } }
+    private func h(_ t: String) -> some View { Text(tx(t)).font(.inter(26, .semibold)).foregroundColor(Color(hex: 0x1B1B1F)).padding(.top, 26) }
+    private func p(_ t: String) -> some View { Text(tx(t)).font(.inter(14)).foregroundColor(Color(hex: 0x3A3A40)).padding(.top, 12) }
+    private func link(_ t: String, _ a: @escaping () -> Void) -> some View { Button(action: a) { Text(tx(t)).font(.inter(14, .medium)).foregroundColor(Color(hex: 0x6D28D9)) } }
     private var errView: some View { EmptyView() }
     private func black(_ t: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Text(t).font(.inter(15, .semibold)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 48).background(Capsule().fill(Color(hex: 0x0B0B0F))) }.buttonStyle(Shrink5()).padding(.top, 20)
+        Button(action: a) { Text(tx(t)).font(.inter(15, .semibold)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 48).background(Capsule().fill(Color(hex: 0x0B0B0F))) }.buttonStyle(Shrink5()).padding(.top, 20)
     }
     private func outline(_ t: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Text(t).font(.inter(15, .semibold)).foregroundColor(.black).frame(maxWidth: .infinity).frame(height: 48).overlay(Capsule().stroke(Color(hex: 0x0B0B0F), lineWidth: 1)) }.buttonStyle(Shrink5()).padding(.top, 12)
+        Button(action: a) { Text(tx(t)).font(.inter(15, .semibold)).foregroundColor(.black).frame(maxWidth: .infinity).frame(height: 48).overlay(Capsule().stroke(Color(hex: 0x0B0B0F), lineWidth: 1)) }.buttonStyle(Shrink5()).padding(.top, 12)
     }
     private func field(_ hint: String, _ b: Binding<String>, secure: Bool, kb: UIKeyboardType = .default) -> some View {
         let up = !b.wrappedValue.isEmpty || secure
@@ -1011,6 +1037,8 @@ struct Login5: View {
 }
 
 struct CodeBoxes5: View {
+
+    @ObservedObject var rc = RemoteCfg.live   // Server-Einstellungen live
     @Binding var code: String
     let done: () -> Void
     @FocusState private var f: Bool
