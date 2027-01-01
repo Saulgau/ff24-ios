@@ -55,6 +55,7 @@ func metaLong5(_ it: Item) -> String {
 func tag5(_ it: Item) -> String? {
     let week = Date().timeIntervalSince1970 - 7 * 86400
     if it.soon == 1 { return "Bald" }
+    if !it.lang.isEmpty { return "Nur \(it.lang)" }   // Owner 01.01.27: Titel ohne deutschen Ton kennzeichnen (api.php lang)
     if it.isSeries && it.ne.contains(where: { $0 > week }) { return "Neue Folge" }
     if it.isSeries && it.nf > week { return "Neu" }
     if !it.isSeries, let d = ISO8601DateFormatter.ymd.date(from: String(it.added.prefix(10))), d.timeIntervalSince1970 > week { return "Neu" }

@@ -41,12 +41,13 @@ struct Detail5: View {
                         LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: V5.bg, location: 1)], startPoint: .top, endPoint: .bottom)
                     }
                     VStack(spacing: 0) {
-                        if let t = tag5(it) { TagPill5(t: t == "Neu" ? "Neu hinzugefügt" : t, big: true).padding(.bottom, 10) }
+                        if let t = tag5(it), !t.hasPrefix("Nur ") { TagPill5(t: t == "Neu" ? "Neu hinzugefügt" : t, big: true).padding(.bottom, 10) }   // Sprache steht unten als Kästchen
                         LogoOrTitle(it: it, size: 28, align: .center).frame(maxWidth: 260).frame(height: 84)
                         HStack(spacing: 5) {
                             if !it.fsk.isEmpty { big(it.fsk) }
                             if !it.quality.isEmpty { big(qual5(it.quality)) }   // Owner: echte Qualität (Full HD/HD/SD/4K), nicht immer „HD“
                             big("5.1")
+                            if !it.lang.isEmpty { big("Nur \(it.lang)") }
                         }.padding(.top, 12)
                         Text(metaLong5(it)).font(.inter(13)).foregroundColor(V5.text2).multilineTextAlignment(.center).padding(.top, 6)
                         if started, let lp {
@@ -271,6 +272,7 @@ struct Detail5: View {
             if !it.isSeries { field("Laufzeit:", dur5(it.min)) }
             field("Erscheinungsdatum:", it.isSeries ? [it.year, it.endYear].filter { !$0.isEmpty }.joined(separator: "–") : it.year)
             field("Genre:", it.genres.joined(separator: ", "))
+            field("Sprache:", it.lang.isEmpty ? "Deutsch" : "\(it.lang) (kein deutscher Ton)")
             if !it.fsk.isEmpty { Text(tx("Altersfreigabe:")).font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18); Badge5(t: it.fsk, size: 12).padding(.top, 5) }
             Text(tx("Verfügbar in den folgenden Formaten:")).font(.inter(13)).foregroundColor(V5.text2).padding(.top, 18)
             HStack(spacing: 5) { Badge5(t: qual5(it.quality), size: 12); Badge5(t: "5.1", size: 12) }.padding(.top, 5)
