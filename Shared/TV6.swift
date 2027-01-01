@@ -218,6 +218,7 @@ struct Meta6: View {
             if !it.fsk.isEmpty { Box6(t: it.fsk) }
             if !it.isSeries { Box6(t: qual5TV(it.quality)) }
             Box6(t: "5.1")
+            if !it.lang.isEmpty { Box6(t: "Nur \(it.lang)") }
             Text([it.year, it.isSeries ? seasonsText(it.seasons) : mfmt(it.min), it.genres.prefix(genres).joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " • "))
                 .font(.tv(size, .medium)).foregroundColor(.white.opacity(0.85)).lineLimit(1)
         }
@@ -1247,6 +1248,7 @@ struct Detail6TVPage: View {
                 info(it.isSeries ? "Staffeln" : "Laufzeit", it.isSeries ? seasonsText(it.seasons) : mfmt(it.min))
                 info("Erscheinungsjahr", it.endYear.isEmpty || it.endYear == it.year ? it.year : "\(it.year)–\(it.endYear)")
                 info("Genre", it.genres.joined(separator: ", "))
+                info("Sprache", it.lang.isEmpty ? "Deutsch" : "\(it.lang) (kein deutscher Ton)")
                 if !it.fsk.isEmpty { info("Altersfreigabe", "FSK \(it.fsk)") }
             }
             .frame(width: 330, alignment: .leading)
