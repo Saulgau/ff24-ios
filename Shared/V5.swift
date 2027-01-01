@@ -77,6 +77,7 @@ struct MetaLine5: View {
     var body: some View {
         HStack(spacing: 7) {
             if !it.fsk.isEmpty { Badge5(t: it.fsk, size: size) }
+            if !it.lang.isEmpty { Badge5(t: "Nur \(it.lang)", size: size) }   // Owner 01.01.27: auch im großen Titelbild
             Text(meta5(it)).font(.inter(size)).foregroundColor(V5.text2).lineLimit(1)
         }
     }
