@@ -1,0 +1,36 @@
+name: Bild-KI (private App) bauen
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macos-15 (Apple Silicon) oder macos-15-intel (falls arm64 überlastet)
+        default: macos-15
+  push:
+    paths: ['bildki/**', '.github/workflows/bildki.yml']
+jobs:
+  build:
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Bauen
+        working-directory: bildki
+        run: |
+          brew install xcodegen && xcodegen generate
+          xcodebuild -project BildKI.xcodeproj -scheme BildKI -sdk iphoneos -configuration Release \
+            -derivedDataPath build -clonedSourcePackagesDirPath spm CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log | grep -E 'error:|BUILD' ; test ${PIPESTATUS[0]} -eq 0
+          mkdir -p out/Payload && cp -r build/Build/Products/Release-iphoneos/BildKI.app out/Payload/
+          # Ad-hoc-Signatur nur, damit die Berechtigungen (mehr Arbeitsspeicher) in der IPA stehen – Sideloadly signiert neu
+          codesign --force --deep --sign - --entitlements App/BildKI.entitlements out/Payload/BildKI.app
+          codesign -d --entitlements - out/Payload/BildKI.app 2>/dev/null | head -20 || true
+          (cd out && zip -qr BildKI.ipa Payload && rm -rf Payload)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BildKI-IPA
+          path: |
+            bildki/out/*.ipa
+            bildki/build.log
+          if-no-files-found: ignore
