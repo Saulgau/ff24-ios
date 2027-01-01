@@ -90,11 +90,11 @@ struct EditView: View {
     @ViewBuilder private func compareView(_ orig: UIImage) -> some View {
         let after = gen.state == .running ? (gen.preview ?? current) : current
         GeometryReader { g in
-            let w = g.size.width
+            let w = g.size.width, hh = g.size.height
             ZStack(alignment: .leading) {
-                Image(uiImage: orig).resizable().scaledToFill().frame(width: w, height: w).clipped()
+                Image(uiImage: orig).resizable().scaledToFill().frame(width: w, height: hh).clipped()
                 if let after {
-                    Image(uiImage: after).resizable().scaledToFill().frame(width: w, height: w).clipped()
+                    Image(uiImage: after).resizable().scaledToFill().frame(width: w, height: hh).clipped()
                         .mask(HStack(spacing: 0) { Color.clear.frame(width: w * compare); Color.black })
                     Rectangle().fill(.white).frame(width: 2).offset(x: w * compare - 1)
                     Circle().fill(.white).frame(width: 28, height: 28).overlay(Image(systemName: "arrow.left.and.right").font(.caption.bold()).foregroundStyle(.black))
@@ -106,9 +106,8 @@ struct EditView: View {
             .overlay(alignment: .topLeading) { if after != nil { Text("Vorher").font(.caption2.bold()).padding(6).glass(8).padding(8) } }
             .overlay(alignment: .topTrailing) { if after != nil { Text("Nachher").font(.caption2.bold()).padding(6).glass(8).padding(8) } }
         }
-        .aspectRatio(1, contentMode: .fit)
+        .aspectRatio(orig.size.width / max(orig.size.height, 1), contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(alignment: .bottom) { Text("Quadratischer Ausschnitt (1024 × 1024)").font(.caption2).padding(6).glass(8).padding(8) }
     }
 }
 

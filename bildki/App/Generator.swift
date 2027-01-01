@@ -1,5 +1,6 @@
 import Foundation
 import CoreML
+import CoreImage
 import StableDiffusion
 import SwiftUI
 import UIKit
@@ -117,7 +118,10 @@ final class Generator: ObservableObject {
         let units = profil.units
         let wantPreview = livePreview
         let seed = s.seed ?? UInt32.random(in: 0...UInt32.max)
-        let startCG = start.flatMap { ImageUtil.squareCG($0, side: Self.side) }
+        // Owner 01.01.: Originalformat behalten – Foto ins 1024er-Feld einpassen (Rand = unscharfe Bildverlängerung), Ergebnis wieder zuschneiden
+        let fitted = start.flatMap { ImageUtil.fitPadded($0, side: Self.side) }
+        let startCG = fitted?.image
+        let cropRect = fitted?.content
         let cancelBox = cancel
 
         var cfg = StableDiffusionXLPipeline.Configuration(prompt: s.prompt)
@@ -194,7 +198,9 @@ final class Generator: ObservableObject {
             let secs = Date().timeIntervalSince(t0)
             log(String(format: "Fertig in %.0f s", secs))
             state = .done
-            return GenResult(image: UIImage(cgImage: cg), seed: seed, seconds: secs)
+            var out = cg
+            if let cropRect, let c = cg.cropping(to: cropRect.integral) { out = c }
+            return GenResult(image: UIImage(cgImage: out), seed: seed, seconds: secs)
         } catch {
             log("Generierung fehlgeschlagen: \(error)")
             state = .failed("Fehler: \(error.localizedDescription)")
@@ -205,13 +211,34 @@ final class Generator: ObservableObject {
 }
 
 enum ImageUtil {
-    /// Schneidet das Foto mittig quadratisch zu und skaliert auf side×side (Core-ML-Eingabegröße).
-    static func squareCG(_ img: UIImage, side: CGFloat) -> CGImage? {
+    /// Passt das Foto unverzerrt ins side×side-Feld (Seitenverhältnis bleibt). Die freien Ränder werden mit einer
+    /// stark unscharfen, gestreckten Version des Fotos gefüllt – so entsteht keine harte Kante, die die KI „mitmalt“.
+    /// `content` = Bereich des eigentlichen Fotos (zum späteren Zuschneiden des Ergebnisses).
+    static func fitPadded(_ img: UIImage, side: CGFloat) -> (image: CGImage, content: CGRect)? {
         let s = img.size
-        let scale = max(side / s.width, side / s.height)
-        let w = s.width * scale, h = s.height * scale
+        guard s.width > 0, s.height > 0 else { return nil }
+        let scale = min(side / s.width, side / s.height)
+        let w = (s.width * scale).rounded(), h = (s.height * scale).rounded()
+        // auf Vielfache von 8 runden (Latent-Raster), damit der Zuschnitt sauber auf Pixelgrenzen liegt
+        let cw = max(64, (w / 8).rounded(.down) * 8), ch = max(64, (h / 8).rounded(.down) * 8)
+        let content = CGRect(x: ((side - cw) / 2 / 8).rounded(.down) * 8, y: ((side - ch) / 2 / 8).rounded(.down) * 8, width: cw, height: ch)
         let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1; fmt.opaque = true
+        let bg = blurredFill(img, side: side)
         let r = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt)
-        return r.image { _ in img.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h)) }.cgImage
+        let out = r.image { _ in
+            if let bg { UIImage(cgImage: bg).draw(in: CGRect(x: 0, y: 0, width: side, height: side)) }
+            img.draw(in: content)
+        }
+        guard let cg = out.cgImage else { return nil }
+        return (cg, content)
+    }
+
+    /// Foto auf das ganze Feld gestreckt und stark weichgezeichnet (Core Image).
+    private static func blurredFill(_ img: UIImage, side: CGFloat) -> CGImage? {
+        guard let ci = CIImage(image: img) else { return nil }
+        let sx = side / ci.extent.width, sy = side / ci.extent.height
+        let scaled = ci.transformed(by: CGAffineTransform(scaleX: sx, y: sy))
+        let blurred = scaled.clampedToExtent().applyingGaussianBlur(sigma: 40).cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
+        return CIContext(options: [.useSoftwareRenderer: false]).createCGImage(blurred, from: CGRect(x: 0, y: 0, width: side, height: side))
     }
 }
