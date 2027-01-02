@@ -101,13 +101,20 @@ struct EditView: View {
                         .offset(x: w * compare - 14)
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { v in compare = min(1, max(0, v.location.x / w)) })
             .overlay(alignment: .topLeading) { if after != nil { Text("Vorher").font(.caption2.bold()).padding(6).glass(8).padding(8) } }
             .overlay(alignment: .topTrailing) { if after != nil { Text("Nachher").font(.caption2.bold()).padding(6).glass(8).padding(8) } }
         }
         .aspectRatio(orig.size.width / max(orig.size.height, 1), contentMode: .fit)
+        .frame(maxHeight: 460)   // Hochformat nicht bildschirmfüllend – Einstellungen bleiben erreichbar
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        // Owner 02.01.: Wischen auf dem Bild hat das Scrollen blockiert → Vergleich über eigenen Schieber darunter
+        if after != nil {
+            HStack(spacing: 10) {
+                Text("Nachher").font(.caption2.bold()).foregroundStyle(.secondary)
+                Slider(value: $compare, in: 0...1)   // 0 = ganz Nachher, 1 = ganz Vorher
+                Text("Vorher").font(.caption2.bold()).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

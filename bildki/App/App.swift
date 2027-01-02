@@ -55,6 +55,8 @@ struct RootView: View {
             ModelsView().tabItem { Label("Modelle", systemImage: "cpu") }.tag(3)
             SettingsView().tabItem { Label("Einstellungen", systemImage: "gearshape") }.tag(4)
         }
+        // Owner 02.01.: Modell gleich beim Start vorbereiten (beim allerersten Mal Neural-Engine-Übersetzung)
+        .task { await Generator.shared.prepare() }
         .alert("Letzter Lauf abgebrochen", isPresented: $crashHint) {
             Button("OK", role: .cancel) {}
         } message: {

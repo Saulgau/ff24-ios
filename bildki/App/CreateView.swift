@@ -6,7 +6,18 @@ struct ProgressPanel: View {
     var body: some View {
         switch gen.state {
         case .loading(let t):
-            HStack(spacing: 12) { ProgressView(); Text(t).font(.subheadline) }.card()
+            // Owner 02.01.: sichtbar, dass wirklich geladen wird – mit laufender Zeit
+            HStack(alignment: .top, spacing: 12) {
+                ProgressView()
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(t).font(.subheadline)
+                    if let s = gen.loadStarted {
+                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                            Text("Läuft seit \(zeit(ctx.date.timeIntervalSince(s)))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }.card()
         case .running:
             VStack(alignment: .leading, spacing: 10) {
                 HStack {

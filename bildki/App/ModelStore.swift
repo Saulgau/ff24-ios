@@ -131,6 +131,7 @@ final class ModelStore: ObservableObject {
             reload()
             activeID = Self.packageID
             log("Modell bereit: \(manifest.name)")
+            Task { await Generator.shared.prepare() }   // gleich für die Neural Engine vorbereiten (sichtbar unter Erstellen)
         } catch {
             log("Download/Einrichtung fehlgeschlagen: \(error.localizedDescription)")
             phase = cancelFlag ? .idle : .failed(error.localizedDescription)

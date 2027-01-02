@@ -55,6 +55,9 @@ final class Generator: ObservableObject {
     @Published var preview: UIImage?
     @Published var etaSeconds: Double?
     @Published var thermal: ProcessInfo.ThermalState = ProcessInfo.processInfo.thermalState
+    /// Start des laufenden Ladevorgangs (für die Anzeige der vergangenen Zeit)
+    @Published var loadStarted: Date?
+    var isReady: Bool { pipeline != nil && loadedKey == (ModelStore.shared.active.map { $0.id + "|" + profil.rawValue } ?? "") }
 
     @Published var profilRaw: String = UserDefaults.standard.string(forKey: "profil") ?? Profil.ausgewogen.rawValue {
         didSet { UserDefaults.standard.set(profilRaw, forKey: "profil") }
@@ -105,9 +108,68 @@ final class Generator: ObservableObject {
         unload(reason: "Speicherwarnung")
     }
 
+    /// Owner 02.01.: Modell schon beim App-Start im Hintergrund vorbereiten – sichtbar mit Zeitangabe.
+    func prepare() async {
+        guard state != .running, let model = ModelStore.shared.active else { return }
+        let key = model.id + "|" + profil.rawValue
+        if pipeline != nil && loadedKey == key { return }
+        if await ensureLoaded(model: model, key: key, units: profil.units) { state = .idle }
+    }
+
+    /// Lädt die Pipeline. Beim allerersten Mal übersetzt iOS die Modelle für die Neural Engine (einmalig, dauert lange);
+    /// danach liegt das Ergebnis im System-Cache und das Laden geht schnell.
+    private var loadTask: (key: String, task: Task<Bool, Never>)?
+
+    private func ensureLoaded(model: ModelStore.Model, key: String, units: MLComputeUnits) async -> Bool {
+        if pipeline != nil && loadedKey == key { return true }
+        // Läuft schon ein Laden (z. B. vom App-Start), darauf warten statt doppelt zu laden
+        if let lt = loadTask, lt.key == key { return await lt.task.value }
+        let task = Task { await self.load(model: model, key: key, units: units) }
+        loadTask = (key, task)
+        let ok = await task.value
+        loadTask = nil
+        return ok
+    }
+
+    private func load(model: ModelStore.Model, key: String, units: MLComputeUnits) async -> Bool {
+        unload(reason: "Modellwechsel")
+        let firstKey = "neFertig|" + key
+        let first = !UserDefaults.standard.bool(forKey: firstKey)
+        state = .loading(first
+            ? "Modell wird einmalig für die Neural Engine übersetzt. Das kann beim ersten Mal 5–15 Minuten dauern – App bitte geöffnet lassen. Danach geht es in Sekunden."
+            : "Modell wird geladen …")
+        loadStarted = Date()
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false; loadStarted = nil }
+        log("Lade \(model.name), Profil \(profil.rawValue)\(first ? " (erstes Mal: Neural-Engine-Übersetzung)" : "")")
+        let t0 = Date()
+        do {
+            let url = model.url
+            let p: StableDiffusionXLPipeline = try await withCheckedThrowingContinuation { c in
+                work.async {
+                    do {
+                        let mc = MLModelConfiguration()
+                        mc.computeUnits = units
+                        let p = try StableDiffusionXLPipeline(resourcesAt: url, configuration: mc, reduceMemory: true)
+                        try p.loadResources()
+                        c.resume(returning: p)
+                    } catch { c.resume(throwing: error) }
+                }
+            }
+            pipeline = p; loadedKey = key
+            UserDefaults.standard.set(true, forKey: firstKey)
+            log(String(format: "Modell geladen in %.0f s", Date().timeIntervalSince(t0)))
+            return true
+        } catch {
+            log("Laden fehlgeschlagen: \(error)")
+            state = .failed("Modell konnte nicht geladen werden: \(error.localizedDescription)")
+            return false
+        }
+    }
+
     /// Erzeugt ein Bild. `start` = Ausgangsfoto für Foto-zu-Bild.
     func generate(_ s: GenSettings, start: UIImage? = nil) async -> GenResult? {
-        guard !isBusy else { return nil }
+        guard state != .running else { return nil }
         guard let model = ModelStore.shared.active else { state = .failed("Kein Modell eingerichtet – bitte unter „Modelle“ laden."); return nil }
         if start != nil && !model.hasEncoder { state = .failed("Dieses Modell hat keinen Bild-Encoder – Foto-Bearbeitung nicht möglich."); return nil }
         if ProcessInfo.processInfo.thermalState == .critical { state = .failed("Das iPhone ist zu heiß. Bitte kurz abkühlen lassen."); return nil }
@@ -141,33 +203,12 @@ final class Generator: ObservableObject {
             cfg.strength = Float(s.strength)
         }
 
-        if pipeline == nil || loadedKey != key {
-            unload(reason: "Modellwechsel")
-            state = .loading("Modell wird geladen … (beim ersten Mal bis zu 2 Minuten)")
-            log("Lade \(model.name), Profil \(profil.rawValue)")
-            do {
-                let url = model.url
-                let p: StableDiffusionXLPipeline = try await withCheckedThrowingContinuation { c in
-                    work.async {
-                        do {
-                            let mc = MLModelConfiguration()
-                            mc.computeUnits = units
-                            let p = try StableDiffusionXLPipeline(resourcesAt: url, configuration: mc, reduceMemory: true)
-                            try p.loadResources()
-                            c.resume(returning: p)
-                        } catch { c.resume(throwing: error) }
-                    }
-                }
-                pipeline = p; loadedKey = key
-            } catch {
-                log("Laden fehlgeschlagen: \(error)")
-                state = .failed("Modell konnte nicht geladen werden: \(error.localizedDescription)")
-                return nil
-            }
-        }
+        if !(await ensureLoaded(model: model, key: key, units: units)) { return nil }
         guard let pipe = pipeline else { return nil }
 
         state = .running
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
         UserDefaults.standard.set(true, forKey: "laeuft")   // für die Absturz-Erkennung beim nächsten Start
         defer { UserDefaults.standard.set(false, forKey: "laeuft") }
         log("Start: \(s.steps) Schritte, CFG \(s.cfg), Seed \(seed)\(startCG != nil ? ", Foto-zu-Bild Stärke \(s.strength)" : "")")
